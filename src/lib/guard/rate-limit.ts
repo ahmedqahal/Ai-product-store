@@ -1,0 +1,62 @@
+/**
+ * Fixed-window rate limiter behind a small interface. The in-memory store is
+ * fine for one Node process; swap `RateLimitStore` for Redis/Upstash when
+ * running more than one instance.
+ */
+
+export interface RateLimitStore {
+  hit(key: string, windowMs: number): { count: number; resetAt: number };
+}
+
+export class MemoryRateLimitStore implements RateLimitStore {
+  private buckets = new Map<string, { count: number; resetAt: number }>();
+
+  hit(key: string, windowMs: number) {
+    const now = Date.now();
+    const b = this.buckets.get(key);
+    if (!b || b.resetAt <= now) {
+      const fresh = { count: 1, resetAt: now + windowMs };
+      this.buckets.set(key, fresh);
+      if (this.buckets.size > 10_000) this.sweep(now);
+      return fresh;
+    }
+    b.count++;
+    return b;
+  }
+
+  private sweep(now: number) {
+    for (const [k, v] of this.buckets) if (v.resetAt <= now) this.buckets.delete(k);
+  }
+}
+
+export type LimitRule = { limit: number; windowMs: number };
+
+export const LIMITS = {
+  checkout: { limit: 8, windowMs: 60_000 },
+  generate: { limit: 6, windowMs: 60_000 },
+  upload: { limit: 20, windowMs: 60_000 },
+  otp: { limit: 3, windowMs: 10 * 60_000 }, // Phase 2
+  enhance: { limit: 10, windowMs: 60 * 60_000 }, // Phase 4
+} satisfies Record<string, LimitRule>;
+
+const g = globalThis as unknown as { __rl?: RateLimitStore };
+const store = (): RateLimitStore => (g.__rl ??= new MemoryRateLimitStore());
+
+export type LimitResult = { ok: boolean; remaining: number; retryAfterSec: number };
+
+export function rateLimit(scope: keyof typeof LIMITS, id: string, s: RateLimitStore = store()): LimitResult {
+  const rule = LIMITS[scope];
+  const { count, resetAt } = s.hit(`${scope}:${id}`, rule.windowMs);
+  return {
+    ok: count <= rule.limit,
+    remaining: Math.max(0, rule.limit - count),
+    retryAfterSec: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
+  };
+}
+
+/** Best-effort client IP. Trust X-Forwarded-For only behind a proxy you control. */
+export function clientIp(headers: Headers): string {
+  const xff = headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0].trim();
+  return headers.get("x-real-ip") ?? "local";
+}
