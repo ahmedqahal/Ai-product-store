@@ -1,31 +1,21 @@
+import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Optional lock for merchant pages while there is no real sign-in (Phase 1
- * runs as one demo merchant). Set ADMIN_PASSWORD to require HTTP Basic auth
- * on the builder; storefronts, checkout and order pages stay public.
+ * Fast gate for merchant pages and builder APIs: no session cookie means
+ * sign in first. This only checks that a cookie exists; every page and route
+ * handler then verifies the session and that the merchant owns the store
+ * (src/lib/auth/session.ts). Storefronts, checkout and receipts stay public.
  */
 export function proxy(req: NextRequest) {
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password) return NextResponse.next();
-
-  const header = req.headers.get("authorization") ?? "";
-  const [scheme, encoded] = header.split(" ");
-  if (scheme === "Basic" && encoded) {
-    const decoded = atob(encoded);
-    const pass = decoded.slice(decoded.indexOf(":") + 1);
-    if (timingSafeEqual(pass, password)) return NextResponse.next();
+  if (getSessionCookie(req)) return NextResponse.next();
+  if (req.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: { "www-authenticate": 'Basic realm="Store builder"' },
-  });
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  return diff === 0;
+  const url = req.nextUrl.clone();
+  url.pathname = "/sign-in";
+  url.search = `?next=${encodeURIComponent(req.nextUrl.pathname + req.nextUrl.search)}`;
+  return NextResponse.redirect(url);
 }
 
 export const config = {

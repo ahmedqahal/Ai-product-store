@@ -1,14 +1,16 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Dashboard } from "@/components/dashboard/Dashboard";
+import { requireMerchant } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { listRecentOrders } from "@/lib/orders/service";
 import { listStores } from "@/lib/stores/repo";
 
 async function DashboardLoader() {
   await connection();
+  const merchant = await requireMerchant("/dashboard");
   const db = getDb();
-  const stores = listStores(db).map((s) => ({
+  const stores = listStores(db, merchant.id).map((s) => ({
     id: s.id,
     slug: s.slug,
     name: (s.published ?? s.draft).product.name,
@@ -16,7 +18,7 @@ async function DashboardLoader() {
     layoutMode: s.draft.layoutMode,
     published: Boolean(s.publishedAt),
   }));
-  const orders = listRecentOrders(db).map((o) => ({
+  const orders = listRecentOrders(db, merchant.id).map((o) => ({
     id: o.id,
     storeId: o.storeId,
     createdAt: o.createdAt.toISOString(),
@@ -33,7 +35,7 @@ async function DashboardLoader() {
     flags: o.flags,
     confirmationStatus: o.confirmationStatus,
   }));
-  return <Dashboard stores={stores} orders={orders} />;
+  return <Dashboard stores={stores} orders={orders} merchant={{ name: merchant.name, contact: merchant.phoneNumber ?? merchant.email }} />;
 }
 
 export default function DashboardPage() {

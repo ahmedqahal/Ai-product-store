@@ -84,7 +84,7 @@ describe("OTP + order gate", () => {
     db = createDb(":memory:");
     const bp = blueprint();
     bp.checkout.codOtp.enabled = true;
-    const store = createStore(db, bp);
+    const store = createStore(db, bp, { merchantId: "m1" });
     publishStore(db, store.id);
     slug = store.slug;
     storeId = store.id;
@@ -131,16 +131,18 @@ describe("OTP + order gate", () => {
 describe("triageOrder", () => {
   it("confirms, holds and cancels; cancelled is final", () => {
     const db = createDb(":memory:");
-    const store = createStore(db, blueprint());
+    const store = createStore(db, blueprint(), { merchantId: "m1" });
     publishStore(db, store.id);
     const r = createCodOrder(db, { slug: store.slug, tierId: "t1", customer: { name: "Sara Al-Harbi", phone: "0551234567", city: "Riyadh", address: "Al Narjis district, street 12" } }, "key-tri-00001");
     if (r.kind === "error") throw new Error(r.code);
     const id = r.order.id;
-    expect(triageOrder(db, id, "hold")).toMatchObject({ confirmationStatus: "flagged", status: "pending_confirmation" });
-    expect(triageOrder(db, id, "confirm")).toMatchObject({ confirmationStatus: "confirmed", status: "confirmed" });
-    expect(triageOrder(db, id, "cancel")).toMatchObject({ status: "cancelled" });
-    expect(triageOrder(db, id, "confirm")).toEqual({ error: "not_allowed" });
-    expect(triageOrder(db, "nope", "confirm")).toEqual({ error: "not_found" });
+    expect(triageOrder(db, id, "hold", "m1")).toMatchObject({ confirmationStatus: "flagged", status: "pending_confirmation" });
+    expect(triageOrder(db, id, "confirm", "m1")).toMatchObject({ confirmationStatus: "confirmed", status: "confirmed" });
+    expect(triageOrder(db, id, "cancel", "m1")).toMatchObject({ status: "cancelled" });
+    expect(triageOrder(db, id, "confirm", "m1")).toEqual({ error: "not_allowed" });
+    expect(triageOrder(db, "nope", "confirm", "m1")).toEqual({ error: "not_found" });
+    // Another merchant can't see or change it.
+    expect(triageOrder(db, id, "cancel", "m2")).toEqual({ error: "not_found" });
     expect(db.select().from(orders).all()).toHaveLength(1);
   });
 });

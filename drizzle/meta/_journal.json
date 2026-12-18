@@ -15,6 +15,13 @@
       "when": 1797555597904,
       "tag": "0001_cod_shield_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797626147121,
+      "tag": "0002_merchant_auth",
+      "breakpoints": true
     }
   ]
 }

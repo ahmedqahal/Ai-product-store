@@ -3,7 +3,7 @@ import { and, count, desc, eq, gte, ne } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { idempotencyKeys, orders, otpChallenges, type OrderRow } from "@/lib/db/schema";
+import { idempotencyKeys, orders, otpChallenges, stores, type OrderRow } from "@/lib/db/schema";
 import { CURRENCY_COUNTRY, scoreCodOrder } from "@/lib/cod-shield/score";
 import { findUsableChallenge } from "@/lib/cod-shield/otp";
 import { computeTotals } from "@/lib/money";
@@ -170,9 +170,15 @@ export const TRIAGE_ACTIONS = ["confirm", "hold", "cancel"] as const;
 export type TriageAction = (typeof TRIAGE_ACTIONS)[number];
 
 /** Merchant triage before shipping. Cancelled/shipped orders are final here. */
-export function triageOrder(db: Db, id: string, action: TriageAction): OrderRow | { error: "not_found" | "not_allowed" } {
+export function triageOrder(
+  db: Db,
+  id: string,
+  action: TriageAction,
+  merchantId: string,
+): OrderRow | { error: "not_found" | "not_allowed" } {
   const order = getOrder(db, id);
-  if (!order) return { error: "not_found" };
+  // Another merchant's order looks exactly like a missing one.
+  if (!order || !ownsStore(db, order.storeId, merchantId)) return { error: "not_found" };
   if (order.status !== "pending_confirmation" && order.status !== "confirmed") return { error: "not_allowed" };
   const patch =
     action === "confirm"
@@ -183,7 +189,19 @@ export function triageOrder(db: Db, id: string, action: TriageAction): OrderRow 
   return db.update(orders).set({ ...patch, updatedAt: new Date() }).where(eq(orders.id, id)).returning().get()!;
 }
 
-/** Recent orders across the merchant's stores, newest first (Phase 1: single demo merchant). */
-export function listRecentOrders(db: Db, limit = 200): OrderRow[] {
-  return db.select().from(orders).orderBy(desc(orders.createdAt)).limit(limit).all();
+function ownsStore(db: Db, storeId: string, merchantId: string): boolean {
+  return Boolean(db.select({ id: stores.id }).from(stores).where(and(eq(stores.id, storeId), eq(stores.merchantId, merchantId))).get());
+}
+
+/** Recent orders across this merchant's stores, newest first. */
+export function listRecentOrders(db: Db, merchantId: string, limit = 200): OrderRow[] {
+  return db
+    .select({ o: orders })
+    .from(orders)
+    .innerJoin(stores, eq(stores.id, orders.storeId))
+    .where(eq(stores.merchantId, merchantId))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit)
+    .all()
+    .map((r) => r.o);
 }

@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
 import type { Db } from "@/lib/db/client";
 import { stores, type StoreRow } from "@/lib/db/schema";
@@ -21,10 +21,11 @@ export function makeSlug(name: string): string {
 export function createStore(
   db: Db,
   draft: StoreBlueprint,
-  meta: { aiProvider?: string; aiStatus?: string } = {},
+  meta: { aiProvider?: string; aiStatus?: string; merchantId: string },
 ): StoreRow {
   const row = {
     id: `st_${id()}`,
+    merchantId: meta.merchantId,
     slug: makeSlug(draft.product.name),
     draft,
     aiProvider: meta.aiProvider,
@@ -35,6 +36,11 @@ export function createStore(
 
 export function getStore(db: Db, storeId: string): StoreRow | undefined {
   return db.select().from(stores).where(eq(stores.id, storeId)).get();
+}
+
+/** A store only if this merchant owns it. Use this for every builder route. */
+export function getOwnedStore(db: Db, storeId: string, merchantId: string): StoreRow | undefined {
+  return db.select().from(stores).where(and(eq(stores.id, storeId), eq(stores.merchantId, merchantId))).get();
 }
 
 export function getStoreBySlug(db: Db, slug: string): StoreRow | undefined {
@@ -64,7 +70,7 @@ export function publishStore(db: Db, storeId: string): StoreRow | undefined {
     .get();
 }
 
-export function listStores(db: Db, merchantId = "demo"): StoreRow[] {
+export function listStores(db: Db, merchantId: string): StoreRow[] {
   return db.select().from(stores).where(eq(stores.merchantId, merchantId)).orderBy(desc(stores.createdAt)).all();
 }
 

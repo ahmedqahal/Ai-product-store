@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth/client";
 import type { Currency, Locale } from "@/lib/blueprint/schema";
 import { FLAG_LABELS, type RiskFlag } from "@/lib/cod-shield/score";
 import { dirOf } from "@/lib/i18n/dict";
@@ -31,7 +33,7 @@ const L = {
     title: "Dashboard", stores: "Stores", orders: "COD orders", create: "+ New store", edit: "Edit", view: "View", draft: "Draft",
     all: "All", high: "High risk", medium: "Medium", low: "Low", needsAction: "Needs action",
     risk: "Risk", customer: "Customer", total: "Total", confirmation: "Confirmation", status: "Status", actions: "Actions",
-    confirm: "Mark confirmed", hold: "Flag / hold", cancel: "Cancel", none: "No orders yet.",
+    signOut: "Sign out", confirm: "Mark confirmed", hold: "Flag / hold", cancel: "Cancel", none: "No orders yet.",
     conf: { unverified: "Unverified", otp_verified: "OTP verified", confirmed: "Confirmed", flagged: "Flagged" },
     st: { pending_confirmation: "Pending", confirmed: "Confirmed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" } as Record<string, string>,
     lv: { low: "Low", medium: "Medium", high: "High" },
@@ -40,7 +42,7 @@ const L = {
     title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", edit: "تعديل", view: "عرض", draft: "مسودة",
     all: "الكل", high: "خطورة عالية", medium: "متوسطة", low: "منخفضة", needsAction: "تحتاج إجراء",
     risk: "الخطورة", customer: "العميل", total: "الإجمالي", confirmation: "التأكيد", status: "الحالة", actions: "إجراءات",
-    confirm: "تأكيد الطلب", hold: "تعليق / تمييز", cancel: "إلغاء", none: "لا توجد طلبات بعد.",
+    signOut: "تسجيل الخروج", confirm: "تأكيد الطلب", hold: "تعليق / تمييز", cancel: "إلغاء", none: "لا توجد طلبات بعد.",
     conf: { unverified: "غير موثّق", otp_verified: "موثّق برمز", confirmed: "مؤكَّد", flagged: "مُعلَّم" },
     st: { pending_confirmation: "بانتظار التأكيد", confirmed: "مؤكَّد", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي", returned: "مرتجع" } as Record<string, string>,
     lv: { low: "منخفضة", medium: "متوسطة", high: "عالية" },
@@ -50,7 +52,16 @@ const L = {
 const levelCls = { low: "bg-emerald-100 text-emerald-800", medium: "bg-amber-100 text-amber-900", high: "bg-red-100 text-red-800" };
 
 /** Stores list + COD order triage (COD Shield). */
-export function Dashboard({ stores, orders: initial }: { stores: StoreItem[]; orders: OrderItem[] }) {
+export function Dashboard({
+  stores,
+  orders: initial,
+  merchant,
+}: {
+  stores: StoreItem[];
+  orders: OrderItem[];
+  merchant: { name: string; contact: string };
+}) {
+  const router = useRouter();
   const [lang, setLang] = useState<Locale>("ar");
   const [orders, setOrders] = useState(initial);
   const [filter, setFilter] = useState<"all" | "action" | "high" | "medium" | "low">("action");
@@ -84,8 +95,21 @@ export function Dashboard({ stores, orders: initial }: { stores: StoreItem[]; or
   return (
     <main dir={dirOf(lang)} lang={lang} className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-8 px-4 py-8">
       <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{d.title}</h1>
+        <div>
+          <h1 className="text-2xl font-bold">{d.title}</h1>
+          <p data-testid="merchant" className="text-sm text-zinc-600" dir="auto">{merchant.name}{merchant.contact && merchant.contact !== merchant.name ? ` · ${merchant.contact}` : ""}</p>
+        </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              await authClient.signOut();
+              router.replace("/sign-in");
+            }}
+            className="rounded-lg px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100"
+          >
+            {d.signOut}
+          </button>
           <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm">
             {lang === "ar" ? "English" : "العربية"}
           </button>
