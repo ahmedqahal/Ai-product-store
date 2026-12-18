@@ -17,6 +17,7 @@ async function EditorLoader({ params }: { params: PageProps<"/editor/[id]">["par
       initialDraft={store.draft}
       initiallyPublished={Boolean(store.publishedAt)}
       aiProvider={store.aiProvider ?? "mock"}
+      initialStudio={store.studio ?? null}
     />
   );
 }

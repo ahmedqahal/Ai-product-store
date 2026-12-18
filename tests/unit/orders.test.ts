@@ -52,6 +52,8 @@ describe("createCodOrder", () => {
 
   it("stores suspicion flags", () => {
     const r = createCodOrder(db, body({ customer: { ...body().customer, phone: "0555555555", address: "abc" } }), "key-ffffffff");
-    expect(r.kind === "created" && r.order.flags).toEqual(expect.arrayContaining(["repeated_digits", "short_address"]));
+    expect(r.kind === "created" && r.order.flags).toEqual(expect.arrayContaining(["phone_repeated_digits", "address_too_short"]));
+    expect(r.kind === "created" && r.order.riskLevel).toBe("high");
+    expect(r.kind === "created" && r.order.confirmationStatus).toBe("flagged");
   });
 });

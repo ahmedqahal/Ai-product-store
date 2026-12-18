@@ -1,0 +1,198 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import type { Currency, Locale } from "@/lib/blueprint/schema";
+import { FLAG_LABELS, type RiskFlag } from "@/lib/cod-shield/score";
+import { dirOf } from "@/lib/i18n/dict";
+import { formatMoney } from "@/lib/money";
+
+type StoreItem = { id: string; slug: string; name: string; locale: Locale; layoutMode: string; published: boolean };
+type OrderItem = {
+  id: string;
+  storeId: string;
+  createdAt: string;
+  customerName: string;
+  phone: string;
+  city: string;
+  address: string;
+  qty: number;
+  total: number;
+  currency: string;
+  status: string;
+  riskScore: number;
+  riskLevel: "low" | "medium" | "high";
+  flags: string[];
+  confirmationStatus: "unverified" | "otp_verified" | "confirmed" | "flagged";
+};
+
+const L = {
+  en: {
+    title: "Dashboard", stores: "Stores", orders: "COD orders", create: "+ New store", edit: "Edit", view: "View", draft: "Draft",
+    all: "All", high: "High risk", medium: "Medium", low: "Low", needsAction: "Needs action",
+    risk: "Risk", customer: "Customer", total: "Total", confirmation: "Confirmation", status: "Status", actions: "Actions",
+    confirm: "Mark confirmed", hold: "Flag / hold", cancel: "Cancel", none: "No orders yet.",
+    conf: { unverified: "Unverified", otp_verified: "OTP verified", confirmed: "Confirmed", flagged: "Flagged" },
+    st: { pending_confirmation: "Pending", confirmed: "Confirmed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" } as Record<string, string>,
+    lv: { low: "Low", medium: "Medium", high: "High" },
+  },
+  ar: {
+    title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", edit: "تعديل", view: "عرض", draft: "مسودة",
+    all: "الكل", high: "خطورة عالية", medium: "متوسطة", low: "منخفضة", needsAction: "تحتاج إجراء",
+    risk: "الخطورة", customer: "العميل", total: "الإجمالي", confirmation: "التأكيد", status: "الحالة", actions: "إجراءات",
+    confirm: "تأكيد الطلب", hold: "تعليق / تمييز", cancel: "إلغاء", none: "لا توجد طلبات بعد.",
+    conf: { unverified: "غير موثّق", otp_verified: "موثّق برمز", confirmed: "مؤكَّد", flagged: "مُعلَّم" },
+    st: { pending_confirmation: "بانتظار التأكيد", confirmed: "مؤكَّد", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي", returned: "مرتجع" } as Record<string, string>,
+    lv: { low: "منخفضة", medium: "متوسطة", high: "عالية" },
+  },
+};
+
+const levelCls = { low: "bg-emerald-100 text-emerald-800", medium: "bg-amber-100 text-amber-900", high: "bg-red-100 text-red-800" };
+
+/** Stores list + COD order triage (COD Shield). */
+export function Dashboard({ stores, orders: initial }: { stores: StoreItem[]; orders: OrderItem[] }) {
+  const [lang, setLang] = useState<Locale>("ar");
+  const [orders, setOrders] = useState(initial);
+  const [filter, setFilter] = useState<"all" | "action" | "high" | "medium" | "low">("action");
+  const [busy, setBusy] = useState<string | null>(null);
+  // Rows acted on stay visible in the current filter so the merchant sees the result.
+  const [touched, setTouched] = useState<Set<string>>(new Set());
+  const d = L[lang];
+  const storeName = useMemo(() => Object.fromEntries(stores.map((s) => [s.id, s.name])), [stores]);
+
+  const shown = orders.filter((o) => {
+    if (filter === "all" || touched.has(o.id)) return true;
+    if (filter === "action") return o.status === "pending_confirmation";
+    return o.riskLevel === filter;
+  });
+
+  async function act(id: string, action: "confirm" | "hold" | "cancel") {
+    setBusy(id + action);
+    const res = await fetch(`/api/admin/orders/${id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const out = await res.json();
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: out.status, confirmationStatus: out.confirmationStatus } : o)));
+      setTouched((prev) => new Set(prev).add(id));
+    }
+    setBusy(null);
+  }
+
+  return (
+    <main dir={dirOf(lang)} lang={lang} className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-8 px-4 py-8">
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{d.title}</h1>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm">
+            {lang === "ar" ? "English" : "العربية"}
+          </button>
+          <Link href="/create" className="rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white">{d.create}</Link>
+        </div>
+      </header>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">{d.stores}</h2>
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {stores.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium" lang={s.locale}>{s.name}</p>
+                <p className="text-xs text-zinc-500">{s.layoutMode} · {s.published ? `/s/${s.slug}` : d.draft}</p>
+              </div>
+              <div className="flex shrink-0 gap-2 text-sm">
+                <Link href={`/editor/${s.id}`} className="text-teal-700 hover:underline">{d.edit}</Link>
+                {s.published && <a href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="text-zinc-500 hover:underline">{d.view}</a>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">{d.orders}</h2>
+          <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+            {(["action", "high", "medium", "low", "all"] as const).map((f) => (
+              <button key={f} type="button" onClick={() => {
+                  setFilter(f);
+                  setTouched(new Set());
+                }} className={`rounded-md px-2.5 py-1 ${filter === f ? "bg-white font-semibold shadow" : "text-zinc-500"}`}>
+                {f === "action" ? d.needsAction : d[f]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {shown.length === 0 ? (
+          <p className="text-sm text-zinc-500">{d.none}</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-zinc-200">
+            <table className="w-full min-w-[860px] text-sm">
+              <thead className="bg-zinc-50 text-xs text-zinc-500">
+                <tr>
+                  <th className="p-3 text-start">{d.risk}</th>
+                  <th className="p-3 text-start">{d.customer}</th>
+                  <th className="p-3 text-start">{d.total}</th>
+                  <th className="p-3 text-start">{d.confirmation}</th>
+                  <th className="p-3 text-start">{d.status}</th>
+                  <th className="p-3 text-start">{d.actions}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((o) => {
+                  const final = o.status !== "pending_confirmation" && o.status !== "confirmed";
+                  return (
+                    <tr key={o.id} className="border-t border-zinc-200 align-top" data-testid={`order-row-${o.id}`}>
+                      <td className="p-3">
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${levelCls[o.riskLevel]}`} data-testid="risk-level">
+                          {d.lv[o.riskLevel]} · {o.riskScore}
+                        </span>
+                        {o.flags.length > 0 && (
+                          <ul className="mt-2 flex flex-col gap-0.5 text-xs text-zinc-600">
+                            {o.flags.map((f) => (
+                              <li key={f}>• {FLAG_LABELS[f as RiskFlag]?.[lang] ?? f}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <p className="font-medium">{o.customerName}</p>
+                        <p className="text-xs text-zinc-500" dir="ltr">{o.phone}</p>
+                        <p className="text-xs text-zinc-500">{o.city} · {o.address}</p>
+                        <p className="mt-1 font-mono text-[11px] text-zinc-400">{o.id} · {storeName[o.storeId]}</p>
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        {formatMoney(o.total, o.currency as Currency, lang)}
+                        <span className="block text-xs text-zinc-500">× {o.qty}</span>
+                      </td>
+                      <td className="p-3" data-testid="confirmation">{d.conf[o.confirmationStatus]}</td>
+                      <td className="p-3" data-testid="status">{d.st[o.status] ?? o.status}</td>
+                      <td className="p-3">
+                        <div className="flex flex-col gap-1">
+                          {(["confirm", "hold", "cancel"] as const).map((a) => (
+                            <button
+                              key={a}
+                              type="button"
+                              disabled={final || busy !== null}
+                              onClick={() => act(o.id, a)}
+                              className={`rounded-md px-2 py-1 text-xs font-semibold disabled:opacity-40 ${a === "confirm" ? "bg-teal-700 text-white" : a === "hold" ? "border border-amber-500 text-amber-800" : "border border-red-300 text-red-700"}`}
+                            >
+                              {d[a]}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

@@ -69,7 +69,11 @@ export type CopyResult = {
 };
 
 /** Swappable text/vision model. Image generation & enhancement get their own adapters in Phase 4. */
+export type StudioAiRequest = { system: string; prompt: string };
+
 export interface AiProvider {
   readonly name: string;
   generateCopy(req: CopyRequest): Promise<CopyResult>;
+  /** Ad-Hook & Listing Studio. Returns raw output; validated/repaired by the caller. Mock-only providers may omit it. */
+  generateStudio?(req: StudioAiRequest): Promise<unknown>;
 }

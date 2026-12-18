@@ -6,6 +6,8 @@ import { StoreView } from "@/components/store/StoreView";
 import { switchLayout } from "@/lib/blueprint/build";
 import { CURRENCIES, type Currency, type Sections, type StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
+import type { StudioResult } from "@/lib/studio/schema";
+import { StudioPanel } from "./StudioPanel";
 
 type SaveState = "saved" | "saving" | "unsaved" | "error";
 
@@ -15,10 +17,11 @@ type Props = {
   initialDraft: StoreBlueprint;
   initiallyPublished: boolean;
   aiProvider: string;
+  initialStudio: StudioResult | null;
 };
 
 /** Split-screen editor: settings in 3 collapsible tabs, live preview beside them. */
-export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProvider }: Props) {
+export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProvider, initialStudio }: Props) {
   const [bp, setBp] = useState(initialDraft);
   const [save, setSave] = useState<SaveState>("saved");
   const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
@@ -100,7 +103,7 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
     <div dir={dirOf(ui)} lang={ui} className="flex h-dvh flex-col bg-zinc-100">
       <header className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-white px-4 py-2">
         <div className="flex items-center gap-3">
-          <Link href="/create" className="text-sm text-zinc-500 hover:text-zinc-900">← {d.back}</Link>
+          <Link href="/dashboard" className="text-sm text-zinc-500 hover:text-zinc-900">← {d.back}</Link>
           <span className="max-w-48 truncate font-semibold">{bp.product.name}</span>
           <span className={`text-xs ${save === "error" ? "text-red-600" : "text-zinc-500"}`} data-testid="save-state">{saveLabel}</span>
         </div>
@@ -145,6 +148,8 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
               {regenerating ? d.regenerating : d.regenerate}
               <span className="ms-2 text-xs font-normal text-zinc-500">({aiProvider})</span>
             </button>
+
+            <StudioPanel key={bp.locale} storeId={storeId} bp={bp} initial={initialStudio} apply={update} />
 
             <Field label={d.productName}><Text value={bp.product.name} onChange={(v) => setProduct({ name: v })} max={120} /></Field>
             <div className="grid grid-cols-3 gap-2">
@@ -259,6 +264,30 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
           </Panel>
 
           <Panel title={d.tabOffers} open={open === "offers"} onToggle={() => setOpen(open === "offers" ? null : "offers")}>
+            <Field label={d.codShield}>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  data-testid="otp-toggle"
+                  checked={bp.checkout.codOtp.enabled}
+                  onChange={(e) => update((p) => ({ ...p, checkout: { ...p.checkout, codOtp: { ...p.checkout.codOtp, enabled: e.target.checked } } }))}
+                  className="mt-1"
+                />
+                <span>
+                  {d.otpToggle}
+                  <span className="block text-xs text-zinc-500">{d.otpHint}</span>
+                </span>
+              </label>
+              {bp.checkout.codOtp.enabled && (
+                <Segmented
+                  value={bp.checkout.codOtp.channel}
+                  options={[["sms", "SMS"], ["whatsapp", "WhatsApp"]]}
+                  onChange={(v) => update((p) => ({ ...p, checkout: { ...p.checkout, codOtp: { ...p.checkout.codOtp, channel: v as "sms" | "whatsapp" } } }))}
+                />
+              )}
+              <p className="text-xs text-zinc-500">{d.riskHint}</p>
+              <Link href="/dashboard" className="text-sm font-semibold text-teal-700 hover:underline">{d.openDashboard}</Link>
+            </Field>
             <Upcoming phase={2} items={d.offersPreview} note={d.comingPhase(2)} />
           </Panel>
           <Panel title={d.tabGrowth} open={open === "growth"} onToggle={() => setOpen(open === "growth" ? null : "growth")}>
