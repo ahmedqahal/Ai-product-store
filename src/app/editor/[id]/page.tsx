@@ -1,0 +1,30 @@
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { Editor } from "@/components/editor/Editor";
+import { getDb } from "@/lib/db/client";
+import { getStore } from "@/lib/stores/repo";
+
+async function EditorLoader({ params }: { params: PageProps<"/editor/[id]">["params"] }) {
+  await connection();
+  const { id } = await params;
+  const store = getStore(getDb(), id);
+  if (!store) notFound();
+  return (
+    <Editor
+      storeId={store.id}
+      slug={store.slug}
+      initialDraft={store.draft}
+      initiallyPublished={Boolean(store.publishedAt)}
+      aiProvider={store.aiProvider ?? "mock"}
+    />
+  );
+}
+
+export default function EditorPage({ params }: PageProps<"/editor/[id]">) {
+  return (
+    <Suspense fallback={<div className="h-dvh animate-pulse bg-zinc-100" />}>
+      <EditorLoader params={params} />
+    </Suspense>
+  );
+}
