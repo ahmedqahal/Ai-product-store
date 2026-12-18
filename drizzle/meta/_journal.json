@@ -8,6 +8,13 @@
       "when": 1797522745939,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797555597904,
+      "tag": "0001_cod_shield_studio",
+      "breakpoints": true
     }
   ]
 }

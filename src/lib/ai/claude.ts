@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { COPY_SYSTEM_PROMPT, buildCopyUserPrompt } from "./prompts";
-import { AiCopy, type AiProvider, type CopyRequest, type CopyResult } from "./types";
+import { AiCopy, type AiProvider, type CopyRequest, type CopyResult, type StudioAiRequest } from "./types";
+import { AiStudio } from "@/lib/studio/schema";
 
 export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
 
@@ -51,5 +52,19 @@ export class ClaudeProvider implements AiProvider {
       response.parsed_output ??
       response.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     return { copy: raw, provider: this.name, model: response.model };
+  }
+
+  async generateStudio(req: StudioAiRequest): Promise<unknown> {
+    const response = await this.client.beta.messages.parse({
+      model: this.model,
+      max_tokens: 12000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
+      output_config: { effort: "low", format: betaZodOutputFormat(AiStudio) },
+      messages: [{ role: "user", content: req.prompt }],
+    });
+    if (response.stop_reason === "refusal") throw new Error(`AI declined: ${response.stop_details?.category ?? "unknown"}`);
+    return response.parsed_output ?? response.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   }
 }

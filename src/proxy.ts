@@ -29,5 +29,5 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 export const config = {
-  matcher: ["/", "/create", "/editor/:path*", "/dashboard/:path*", "/integrations/:path*", "/api/stores/:path*", "/api/uploads"],
+  matcher: ["/", "/create", "/editor/:path*", "/dashboard/:path*", "/integrations/:path*", "/api/stores/:path*", "/api/uploads", "/api/admin/:path*", "/api/studio/:path*"],
 };
