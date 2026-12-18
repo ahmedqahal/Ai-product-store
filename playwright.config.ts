@@ -21,6 +21,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}/create`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { AI_PROVIDER: "mock", DATABASE_URL: "file:./data/e2e.db", ADMIN_PASSWORD: "" },
+    env: { AI_PROVIDER: "mock", DATABASE_URL: "file:./data/e2e.db", ADMIN_PASSWORD: "", RATE_LIMIT_SCALE: "10" },
   },
 });

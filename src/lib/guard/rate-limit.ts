@@ -34,6 +34,7 @@ export type LimitRule = { limit: number; windowMs: number };
 export const LIMITS = {
   checkout: { limit: 8, windowMs: 60_000 },
   generate: { limit: 6, windowMs: 60_000 },
+  studio: { limit: 10, windowMs: 60_000 },
   upload: { limit: 20, windowMs: 60_000 },
   otp: { limit: 3, windowMs: 10 * 60_000 }, // Phase 2
   enhance: { limit: 10, windowMs: 60 * 60_000 }, // Phase 4
@@ -46,10 +47,12 @@ export type LimitResult = { ok: boolean; remaining: number; retryAfterSec: numbe
 
 export function rateLimit(scope: keyof typeof LIMITS, id: string, s: RateLimitStore = store()): LimitResult {
   const rule = LIMITS[scope];
+  // RATE_LIMIT_SCALE raises every limit (e.g. 10 for end-to-end test runs). Never set it in production.
+  const limit = rule.limit * Math.max(1, Number(process.env.RATE_LIMIT_SCALE) || 1);
   const { count, resetAt } = s.hit(`${scope}:${id}`, rule.windowMs);
   return {
-    ok: count <= rule.limit,
-    remaining: Math.max(0, rule.limit - count),
+    ok: count <= limit,
+    remaining: Math.max(0, limit - count),
     retryAfterSec: Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)),
   };
 }

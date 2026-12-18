@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
 import type { Db } from "@/lib/db/client";
 import { stores, type StoreRow } from "@/lib/db/schema";
@@ -62,4 +62,12 @@ export function publishStore(db: Db, storeId: string): StoreRow | undefined {
     .where(eq(stores.id, storeId))
     .returning()
     .get();
+}
+
+export function listStores(db: Db, merchantId = "demo"): StoreRow[] {
+  return db.select().from(stores).where(eq(stores.merchantId, merchantId)).orderBy(desc(stores.createdAt)).all();
+}
+
+export function saveStudio(db: Db, storeId: string, studio: StoreRow["studio"]): void {
+  db.update(stores).set({ studio }).where(eq(stores.id, storeId)).run();
 }

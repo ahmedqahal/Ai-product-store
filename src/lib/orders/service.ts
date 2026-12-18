@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, count, desc, eq, gte, ne } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { idempotencyKeys, orders, type OrderRow } from "@/lib/db/schema";
+import { idempotencyKeys, orders, otpChallenges, type OrderRow } from "@/lib/db/schema";
+import { CURRENCY_COUNTRY, scoreCodOrder } from "@/lib/cod-shield/score";
+import { findUsableChallenge } from "@/lib/cod-shield/otp";
 import { computeTotals } from "@/lib/money";
 import { getStoreBySlug } from "@/lib/stores/repo";
 import { normalizePhone } from "./phone";
@@ -15,6 +17,8 @@ export const CodOrderInput = z.object({
   tierId: z.string().max(20).nullish(),
   qty: z.number().int().min(1).max(50).optional(),
   variantId: z.string().max(40).nullish(),
+  /** Required when the store has COD phone verification on. */
+  otpChallengeId: z.string().max(40).nullish(),
   customer: z.object({
     name: z.string().trim().min(2).max(80),
     phone: z.string().trim().min(6).max(24),
@@ -36,6 +40,7 @@ function hashRequest(input: CodOrderInput): string {
   const canonical = JSON.stringify([
     input.slug, input.tierId ?? null, input.qty ?? null, input.variantId ?? null,
     input.customer.name, input.customer.phone, input.customer.city, input.customer.address,
+    input.otpChallengeId ?? null,
   ]);
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -62,9 +67,7 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
   if (!store || !bp) return { kind: "error", status: 404, code: "store_not_found" };
   if (!bp.checkout.paymentMethods.includes("cod")) return { kind: "error", status: 422, code: "cod_disabled" };
 
-  const country = bp.product.currency === "AED" ? "AE" : bp.product.currency === "KWD" ? "KW"
-    : bp.product.currency === "QAR" ? "QA" : bp.product.currency === "BHD" ? "BH"
-    : bp.product.currency === "OMR" ? "OM" : bp.product.currency === "EGP" ? "EG" : "SA";
+  const country = CURRENCY_COUNTRY[bp.product.currency] ?? "SA";
   const phone = normalizePhone(input.customer.phone, country);
   if (!phone.ok) return { kind: "error", status: 422, code: "invalid_phone" };
 
@@ -72,9 +75,39 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
     return { kind: "error", status: 422, code: "invalid_variant" };
   }
 
+  // COD Shield: phone verification gate.
+  const otpEnabled = bp.checkout.codOtp.enabled;
+  let otpVerified = false;
+  if (otpEnabled) {
+    const challenge = input.otpChallengeId ? findUsableChallenge(db, input.otpChallengeId, store.id, phone.e164) : undefined;
+    if (!challenge) return { kind: "error", status: 422, code: "otp_required" };
+    otpVerified = true;
+  }
+
   const totals = computeTotals(bp, { tierId: input.tierId, qty: input.qty, city: input.customer.city });
-  const flags = [...phone.flags];
-  if (input.customer.address.length < 8) flags.push("short_address");
+
+  const since = new Date(Date.now() - 24 * 60 * 60_000);
+  const recent = db
+    .select({ n: count() })
+    .from(orders)
+    .where(and(eq(orders.storeId, store.id), eq(orders.phone, phone.e164), gte(orders.createdAt, since), ne(orders.status, "cancelled")))
+    .get();
+
+  const risk = scoreCodOrder({
+    phone: { country: phone.country, flags: phone.flags },
+    storeCountry: country,
+    customerName: input.customer.name,
+    city: input.customer.city,
+    address: input.customer.address,
+    servedCities: bp.shipping.cities.map((c) => c.city),
+    qty: totals.qty,
+    totalMinor: totals.total,
+    unitPriceMinor: totals.unitPrice,
+    recentOrdersSamePhone: recent?.n ?? 0,
+    otpEnabled,
+    otpVerified,
+  });
+  const confirmationStatus = risk.riskLevel === "high" ? "flagged" : otpVerified ? "otp_verified" : "unverified";
 
   try {
     // Transaction + primary key on the idempotency row make concurrent
@@ -101,11 +134,18 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
           discount: totals.discount,
           shipping: totals.shipping,
           total: totals.total,
-          flags,
+          flags: risk.flags,
+          riskScore: risk.riskScore,
+          riskLevel: risk.riskLevel,
+          confirmationStatus,
           locale: bp.locale,
         })
         .returning()
         .get();
+      if (otpEnabled && input.otpChallengeId) {
+        // One verified code buys one order.
+        tx.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, input.otpChallengeId)).run();
+      }
       tx.insert(idempotencyKeys).values({ key: scopedKey, requestHash, resourceId: created.id }).run();
       return created;
     });
@@ -124,4 +164,26 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
 
 export function getOrder(db: Db, id: string): OrderRow | undefined {
   return db.select().from(orders).where(eq(orders.id, id)).get();
+}
+
+export const TRIAGE_ACTIONS = ["confirm", "hold", "cancel"] as const;
+export type TriageAction = (typeof TRIAGE_ACTIONS)[number];
+
+/** Merchant triage before shipping. Cancelled/shipped orders are final here. */
+export function triageOrder(db: Db, id: string, action: TriageAction): OrderRow | { error: "not_found" | "not_allowed" } {
+  const order = getOrder(db, id);
+  if (!order) return { error: "not_found" };
+  if (order.status !== "pending_confirmation" && order.status !== "confirmed") return { error: "not_allowed" };
+  const patch =
+    action === "confirm"
+      ? { status: "confirmed" as const, confirmationStatus: "confirmed" as const }
+      : action === "hold"
+        ? { status: "pending_confirmation" as const, confirmationStatus: "flagged" as const }
+        : { status: "cancelled" as const };
+  return db.update(orders).set({ ...patch, updatedAt: new Date() }).where(eq(orders.id, id)).returning().get()!;
+}
+
+/** Recent orders across the merchant's stores, newest first (Phase 1: single demo merchant). */
+export function listRecentOrders(db: Db, limit = 200): OrderRow[] {
+  return db.select().from(orders).orderBy(desc(orders.createdAt)).limit(limit).all();
 }

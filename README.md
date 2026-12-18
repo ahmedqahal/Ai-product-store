@@ -2,7 +2,7 @@
 
 Turn one product photo, link or short description into a fast, mobile-first single-product store in **Arabic (RTL)** or **English (LTR)**, with cash-on-delivery checkout.
 
-> Status: **Phase 1** (foundation and core loop). See the plan for later phases: offers & COD tools (2), Moyasar/Tap/Stripe (3), media AI (4), growth & domains (5), Shopify/Salla/Zid (6), hardening (7).
+> Status: **Phase 1** (foundation and core loop) plus **COD Shield** and **Ad-Hook & Listing Studio**. See the plan for later phases: offers & COD tools (2), Moyasar/Tap/Stripe (3), media AI (4), growth & domains (5), Shopify/Salla/Zid (6), hardening (7).
 
 ## Quick start
 
@@ -22,8 +22,31 @@ With no `ANTHROPIC_API_KEY` the app runs fully offline using a deterministic cop
 | `/editor/[id]` | Split-screen editor. **Content & Layout** tab is live (layout mode, language, copy, sections, bundles, benefits, FAQs, real reviews, colors, AI rewrite). The other two tabs list what arrives in Phases 2 and 5. Mobile/desktop preview, autosave, publish. |
 | `/s/[slug]` | Published storefront. `landing_page` (full funnel) or `product_only` (gallery, price, bundle selector, **Buy Now**). Sticky mobile button, COD checkout drawer. |
 | `/order/[orderId]` | Receipt: order number, items, totals, COD status. |
+| `/dashboard` | Stores list and COD order triage: risk level and score, flags, confirmation status, and Confirm / Hold / Cancel. Shows customer names, phones and addresses, so keep it behind `ADMIN_PASSWORD`. |
 
-APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/stores/:id/publish`, `POST /api/stores/:id/regenerate`, `POST /api/uploads`, `POST /api/orders` (needs `Idempotency-Key`), `GET /media/:file`.
+APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/stores/:id/publish`, `POST /api/stores/:id/regenerate`, `POST /api/uploads`, `POST /api/orders` (needs `Idempotency-Key`), `GET /media/:file`, `POST /api/cod/otp/send`, `POST /api/cod/otp/verify`, `POST /api/admin/orders/:id` (`{action: confirm|hold|cancel}`), `POST /api/studio/generate`.
+
+## COD Shield
+
+- **Risk score** (`src/lib/cod-shield/score.ts`): `scoreCodOrder()` returns `riskScore` 0–100, `riskLevel` (low < 30 ≤ medium < 60 ≤ high) and `flags`. Signals: fake-looking phones (repeated, sequential, low variety), foreign or mismatched country code, short address or no district, city outside the served list, suspicious name, repeat orders from the same phone in 24h, high order value. A verified OTP lowers the score. Every flag has an Arabic and English label.
+- **Confirmation status**: `unverified`, `otp_verified`, `confirmed` or `flagged`. High-risk orders start as `flagged`.
+- **OTP** (`src/lib/cod-shield/otp.ts`): turn on in the editor under **Offers, Shipping & COD**, channel SMS or WhatsApp. Codes are 6 digits, live 5 minutes, allow 5 tries, and are stored only as an HMAC hash. Each verified code can place one order. The mock sender shows the code on screen; the live sender is a `TODO` stub keyed by `COD_OTP_PROVIDER` / `COD_OTP_PROVIDER_API_KEY`.
+
+## Ad-Hook & Listing Studio
+
+- `src/lib/studio/` and `POST /api/studio/generate` (Zod-validated). Uses Claude when a key is set and falls back to a rich offline mock built only from the product's own facts.
+- Output: 5 hooks (pain point, curiosity/demo, comparison, objection, seasonal/offer), 20–30 s UGC scripts (Hook → Problem/Demo → Proof → CTA, with shot cues and captions), listing title/subtitle/bullets, and FAQs. Tones: Gulf/Saudi, MSA, English (Arabic stores default to Gulf).
+- In the editor: every item has Copy; **Use as headline** sets the hero headline and subheadline, **Apply listing** and **Apply FAQs** update the live preview. The last result is saved with the store.
+
+## Try it in demo/mock mode
+
+No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=mock`).
+
+1. `pnpm dev`, open `/create`, make an Arabic store from a description.
+2. **COD Shield, OTP path**: in the editor open **Offers, Shipping & COD**, tick *Verify phone with a code before COD orders*, publish. On `/s/<slug>` order with a normal Saudi number (e.g. `0551234567`) and a full address. The sheet sends a code and shows it on screen (demo only); enter it to place the order. The order is `otp_verified`, low risk.
+   **Risk path**: untick OTP, publish, and order with `0555555555` and address `x x`. It lands as **high / flagged** with "repeated digits" and "address too short".
+3. Open `/dashboard`: filter by risk, check the flags, then **Confirm**, **Hold** or **Cancel**.
+4. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
 
 ## Design notes
 
@@ -33,14 +56,14 @@ APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/sto
 - **Money.** Integer minor units with per-currency exponents (KWD/BHD/OMR = 3). Totals are computed on the server from the published blueprint; clients only send a tier id and quantity.
 - **Duplicate-order protection.** Each checkout attempt sends an `Idempotency-Key`. Same key + same body returns the original order; same key + different body is a 409. Enforced in a DB transaction with a primary key, so concurrent double taps also produce one order.
 - **Abuse limits.** Rate limits on checkout, generation and uploads (`src/lib/guard/rate-limit.ts`, in-memory; swap the store for Redis when running more than one instance). Uploads are checked by magic bytes; URL import blocks private/internal addresses (SSRF).
-- **Phones.** Arabic-Indic digits and local formats are normalized to E.164 for SA, AE, KW, QA, BH, OM, EG, JO. Obviously fake numbers are flagged on the order, not blocked.
+- **Phones.** Arabic-Indic digits and local formats are normalized to E.164 for SA, AE, KW, QA, BH, OM, EG, JO. Obviously fake numbers raise the COD risk score; they are flagged, not blocked.
 - **Mock/demo mode.** Anything needing live credentials (Moyasar, Tap, Stripe, platform APIs) is marked `TODO` and returns "unavailable" until its phase.
 
 ## Checks
 
 ```bash
 pnpm check     # typegen + tsc, eslint, RTL lint, unit tests
-pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→receipt, English product_only, duplicate submit
+pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→receipt, English product_only, duplicate submit, OTP order→dashboard confirm, risky order flagged, Studio apply
 ```
 
 E2E uses the locally installed Chrome (`PW_CHANNEL=chrome`). Set `PW_CHANNEL=chromium` after `npx playwright install chromium` to use Playwright's own browser.
