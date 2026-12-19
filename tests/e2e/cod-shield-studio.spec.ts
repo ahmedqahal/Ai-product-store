@@ -14,7 +14,8 @@ async function makeStore(request: import("@playwright/test").APIRequestContext, 
   return (await res.json()).storeId as string;
 }
 
-test("COD OTP order shows up in triage and can be confirmed", async ({ page, request }) => {
+test("COD OTP order shows up in triage and can be confirmed", async ({ page }) => {
+  const request = page.request;
   const storeId = await makeStore(request, "ar");
   await page.goto(`/editor/${storeId}`);
   await page.getByRole("button", { name: "العروض والشحن والدفع عند الاستلام" }).click();
@@ -50,7 +51,8 @@ test("COD OTP order shows up in triage and can be confirmed", async ({ page, req
   await expect(row.getByTestId("confirmation")).toHaveText("مؤكَّد");
 });
 
-test("risky COD order is flagged high in triage", async ({ page, request }) => {
+test("risky COD order is flagged high in triage", async ({ page }) => {
+  const request = page.request;
   const storeId = await makeStore(request, "en");
   const { slug } = await (await request.post(`/api/stores/${storeId}/publish`)).json();
   const res = await request.post("/api/orders", {
@@ -66,7 +68,8 @@ test("risky COD order is flagged high in triage", async ({ page, request }) => {
   await expect(row).toContainText("رقم الجوال بأرقام مكررة");
 });
 
-test("Studio hook applies to the live preview headline", async ({ page, request }) => {
+test("Studio hook applies to the live preview headline", async ({ page }) => {
+  const request = page.request;
   const storeId = await makeStore(request, "ar");
   await page.goto(`/editor/${storeId}`);
   await page.getByTestId("studio-generate").click();

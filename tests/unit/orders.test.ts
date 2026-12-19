@@ -16,7 +16,7 @@ const body = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   db = createDb(":memory:");
-  const store = createStore(db, blueprint());
+  const store = createStore(db, blueprint(), { merchantId: "m1" });
   publishStore(db, store.id);
   slug = store.slug;
 });
@@ -46,7 +46,7 @@ describe("createCodOrder", () => {
 
   it("rejects invalid phones and unpublished stores", () => {
     expect(createCodOrder(db, body({ customer: { ...body().customer, phone: "12345678" } }), "key-dddddddd")).toMatchObject({ status: 422 });
-    const draftOnly = createStore(db, blueprint());
+    const draftOnly = createStore(db, blueprint(), { merchantId: "m1" });
     expect(createCodOrder(db, body({ slug: draftOnly.slug }), "key-eeeeeeee")).toMatchObject({ status: 404 });
   });
 

@@ -1,9 +1,12 @@
-import { clientIp, rateLimit } from "@/lib/guard/rate-limit";
+import { merchantOr401 } from "@/lib/auth/session";
+import { rateLimit } from "@/lib/guard/rate-limit";
 import { json, problem } from "@/lib/http/json";
 import { MAX_UPLOAD_BYTES, saveImage } from "@/lib/media/uploads";
 
 export async function POST(req: Request) {
-  const rl = rateLimit("upload", clientIp(req.headers));
+  const auth = await merchantOr401(req);
+  if ("res" in auth) return auth.res;
+  const rl = rateLimit("upload", auth.merchant.id);
   if (!rl.ok) return problem(429, "rate_limited", { retryAfterSec: rl.retryAfterSec });
 
   const len = Number(req.headers.get("content-length") ?? 0);

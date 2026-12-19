@@ -45,7 +45,8 @@ test("Arabic landing page: create, publish, order with COD", async ({ page }) =>
   await page.screenshot({ path: "test-results/ar-receipt.png" });
 });
 
-test("English product-only page hides the story and uses Buy Now", async ({ page, request }) => {
+test("English product-only page hides the story and uses Buy Now", async ({ page }) => {
+  const request = page.request;
   const gen = await request.post("/api/stores", {
     data: { locale: "en", layoutMode: "product_only", product: { name: "Travel Mug", description: "Keeps drinks hot for 6 hours.", price: 79, currency: "AED" } },
   });
@@ -60,7 +61,8 @@ test("English product-only page hides the story and uses Buy Now", async ({ page
   await page.screenshot({ path: "test-results/en-product-only.png", fullPage: true });
 });
 
-test("same idempotency key twice creates exactly one order", async ({ request }) => {
+test("same idempotency key twice creates exactly one order", async ({ page }) => {
+  const request = page.request;
   const { storeId } = await (await request.post("/api/stores", {
     data: { locale: "en", layoutMode: "landing_page", product: { name: "Lamp", price: 50, currency: "SAR" } },
   })).json();

@@ -3,12 +3,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Editor } from "@/components/editor/Editor";
 import { getDb } from "@/lib/db/client";
-import { getStore } from "@/lib/stores/repo";
+import { requireMerchant } from "@/lib/auth/session";
+import { getOwnedStore } from "@/lib/stores/repo";
 
 async function EditorLoader({ params }: { params: PageProps<"/editor/[id]">["params"] }) {
   await connection();
   const { id } = await params;
-  const store = getStore(getDb(), id);
+  const merchant = await requireMerchant(`/editor/${id}`);
+  const store = getOwnedStore(getDb(), id, merchant.id);
   if (!store) notFound();
   return (
     <Editor

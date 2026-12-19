@@ -21,7 +21,7 @@ export type GenerateOutcome = {
  * -> validate/repair/fallback -> assemble blueprint -> save draft.
  * Always produces a store, even with no AI key or a failing provider.
  */
-export async function generateStore(db: Db, input: GenerateInput): Promise<GenerateOutcome> {
+export async function generateStore(db: Db, input: GenerateInput, merchantId: string): Promise<GenerateOutcome> {
   let importedFacts: string | undefined;
   let importError: string | undefined;
   const imageUrls = [...input.imageUrls];
@@ -58,7 +58,7 @@ export async function generateStore(db: Db, input: GenerateInput): Promise<Gener
 
   const { copy, status } = repairCopy(raw, req);
   const blueprint = buildBlueprint(working, copy, imageUrls);
-  const store = createStore(db, blueprint, { aiProvider: provider.name, aiStatus: status });
+  const store = createStore(db, blueprint, { aiProvider: provider.name, aiStatus: status, merchantId });
   return { storeId: store.id, provider: provider.name, aiStatus: status, importError };
 }
 

@@ -1,16 +1,23 @@
+import { merchantOr401 } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { json, problem } from "@/lib/http/json";
-import { getStore, updateDraft } from "@/lib/stores/repo";
+import { getOwnedStore, updateDraft } from "@/lib/stores/repo";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/stores/[id]">) {
+export async function GET(req: Request, ctx: RouteContext<"/api/stores/[id]">) {
+  const auth = await merchantOr401(req);
+  if ("res" in auth) return auth.res;
   const { id } = await ctx.params;
-  const store = getStore(getDb(), id);
+  const store = getOwnedStore(getDb(), id, auth.merchant.id);
   if (!store) return problem(404, "not_found");
   return json(store);
 }
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/stores/[id]">) {
+  const auth = await merchantOr401(req);
+  if ("res" in auth) return auth.res;
   const { id } = await ctx.params;
+  const db = getDb();
+  if (!getOwnedStore(db, id, auth.merchant.id)) return problem(404, "not_found");
   let body: { draft?: unknown };
   try {
     const text = await req.text();
@@ -19,7 +26,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/stores/[id]">)
   } catch {
     return problem(400, "invalid_json");
   }
-  const result = updateDraft(getDb(), id, body.draft);
+  const result = updateDraft(db, id, body.draft);
   if ("error" in result) return result.error === "not_found" ? problem(404, "not_found") : problem(400, "validation_failed", { message: result.error });
   return json({ updatedAt: result.updatedAt });
 }

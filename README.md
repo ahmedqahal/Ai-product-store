@@ -2,14 +2,14 @@
 
 Turn one product photo, link or short description into a fast, mobile-first single-product store in **Arabic (RTL)** or **English (LTR)**, with cash-on-delivery checkout.
 
-> Status: **Phase 1** (foundation and core loop) plus **COD Shield** and **Ad-Hook & Listing Studio**. See the plan for later phases: offers & COD tools (2), Moyasar/Tap/Stripe (3), media AI (4), growth & domains (5), Shopify/Salla/Zid (6), hardening (7).
+> Status: **Phase 1** (foundation and core loop), **COD Shield**, **Ad-Hook & Listing Studio**, and **merchant sign-in**. See the plan for later phases: offers & COD tools (2), Moyasar/Tap/Stripe (3), media AI (4), growth & domains (5), Shopify/Salla/Zid (6), hardening (7).
 
 ## Quick start
 
 ```bash
 pnpm install
 cp .env.example .env.local     # optional: works with no keys (mock AI)
-pnpm dev                       # http://localhost:3000 -> /create
+pnpm dev                       # http://localhost:3000 -> /sign-in -> /create
 ```
 
 With no `ANTHROPIC_API_KEY` the app runs fully offline using a deterministic copy template. Add a key to get real Claude-written copy (photos are sent as vision input).
@@ -18,13 +18,23 @@ With no `ANTHROPIC_API_KEY` the app runs fully offline using a deterministic cop
 
 | Route | What it does |
 |---|---|
+| `/sign-in` | Merchant sign-in, Arabic/English. **Phone**: enter a mobile number, get a 6-digit code (new numbers get an account automatically). **Email**: password sign-in or create an account. |
 | `/create` | 3 inputs + 1 button: language, product source (description / photos / link + price), layout & preset. |
 | `/editor/[id]` | Split-screen editor. **Content & Layout** tab is live (layout mode, language, copy, sections, bundles, benefits, FAQs, real reviews, colors, AI rewrite). The other two tabs list what arrives in Phases 2 and 5. Mobile/desktop preview, autosave, publish. |
 | `/s/[slug]` | Published storefront. `landing_page` (full funnel) or `product_only` (gallery, price, bundle selector, **Buy Now**). Sticky mobile button, COD checkout drawer. |
 | `/order/[orderId]` | Receipt: order number, items, totals, COD status. |
-| `/dashboard` | Stores list and COD order triage: risk level and score, flags, confirmation status, and Confirm / Hold / Cancel. Shows customer names, phones and addresses, so keep it behind `ADMIN_PASSWORD`. |
+| `/dashboard` | Stores list and COD order triage: risk level and score, flags, confirmation status, and Confirm / Hold / Cancel. Each merchant sees only their own stores and orders. |
 
 APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/stores/:id/publish`, `POST /api/stores/:id/regenerate`, `POST /api/uploads`, `POST /api/orders` (needs `Idempotency-Key`), `GET /media/:file`, `POST /api/cod/otp/send`, `POST /api/cod/otp/verify`, `POST /api/admin/orders/:id` (`{action: confirm|hold|cancel}`), `POST /api/studio/generate`.
+
+## Merchant accounts
+
+- [Better Auth](https://better-auth.com) on the same SQLite database (`user`, `session`, `account`, `verification` tables, migration `0002`). Phone OTP via the phone-number plugin, plus email and password. Sessions last 30 days.
+- Every builder page and API checks the session and that the merchant owns the store (`getOwnedStore`); another merchant's store or order answers 404, the same as a missing one. Storefronts, checkout, OTP and receipts stay public.
+- `src/proxy.ts` only does a fast cookie check and redirects to `/sign-in?next=…`; the real check is in each page and route.
+- Stores created before sign-in existed (merchant `demo`) move to the first account that signs up.
+- Sign-in is rate limited (Better Auth's limiter: sign-in 10/min, sign-up 5/min, phone codes 3 per 10 min per IP).
+- Phone sign-in shows the code on screen only in demo mode. In production with the mock sender and no `AUTH_DEMO_CODES`, phone sign-in refuses to send and email sign-in still works.
 
 ## COD Shield
 
@@ -42,7 +52,7 @@ APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/sto
 
 No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=mock`).
 
-1. `pnpm dev`, open `/create`, make an Arabic store from a description.
+1. `pnpm dev`, open `/sign-in`, enter any Saudi mobile (e.g. `0551112233`), type the code shown on screen. Then open `/create` and make an Arabic store from a description.
 2. **COD Shield, OTP path**: in the editor open **Offers, Shipping & COD**, tick *Verify phone with a code before COD orders*, publish. On `/s/<slug>` order with a normal Saudi number (e.g. `0551234567`) and a full address. The sheet sends a code and shows it on screen (demo only); enter it to place the order. The order is `otp_verified`, low risk.
    **Risk path**: untick OTP, publish, and order with `0555555555` and address `x x`. It lands as **high / flagged** with "repeated digits" and "address too short".
 3. Open `/dashboard`: filter by risk, check the flags, then **Confirm**, **Hold** or **Cancel**.
@@ -63,14 +73,14 @@ No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=
 
 ```bash
 pnpm check     # typegen + tsc, eslint, RTL lint, unit tests
-pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→receipt, English product_only, duplicate submit, OTP order→dashboard confirm, risky order flagged, Studio apply
+pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→receipt, English product_only, duplicate submit, OTP order→dashboard confirm, risky order flagged, Studio apply, sign-in required, phone sign-in, merchant isolation
 ```
 
 E2E uses the locally installed Chrome (`PW_CHANNEL=chrome`). Set `PW_CHANNEL=chromium` after `npx playwright install chromium` to use Playwright's own browser.
 
 ## Known gaps (by design for Phase 1)
 
-- Single demo merchant, no sign-in. Set `ADMIN_PASSWORD` before exposing the builder.
+- No password reset or email verification yet (phone sign-in needs neither). No team members per store.
 - SQLite + local disk uploads: fine for one server. Move to Postgres + object storage before scaling out.
 - Slugs from Arabic names fall back to `store-xxxxx`; custom slugs/domains arrive in Phase 5.
 - Images imported from a product URL are hot-linked; Phase 4 copies them locally.
