@@ -57,9 +57,19 @@ export function rateLimit(scope: keyof typeof LIMITS, id: string, s: RateLimitSt
   };
 }
 
-/** Best-effort client IP. Trust X-Forwarded-For only behind a proxy you control. */
+/**
+ * Client IP behind one trusted proxy (Railway, Vercel, nginx). X-Real-IP is
+ * set by the proxy itself. Otherwise the LAST X-Forwarded-For entry is the
+ * address the proxy saw; earlier entries come from the client and can be
+ * forged to dodge rate limits.
+ */
 export function clientIp(headers: Headers): string {
+  const real = headers.get("x-real-ip")?.trim();
+  if (real) return real;
   const xff = headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
-  return headers.get("x-real-ip") ?? "local";
+  if (xff) {
+    const parts = xff.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return "local";
 }
