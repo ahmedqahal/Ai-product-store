@@ -26,6 +26,14 @@ export class MemoryRateLimitStore implements RateLimitStore {
 
   private sweep(now: number) {
     for (const [k, v] of this.buckets) if (v.resetAt <= now) this.buckets.delete(k);
+    // Hard cap so a flood of distinct keys can't grow memory without bound: drop the oldest.
+    if (this.buckets.size > 50_000) {
+      let drop = this.buckets.size - 40_000;
+      for (const k of this.buckets.keys()) {
+        if (drop-- <= 0) break;
+        this.buckets.delete(k);
+      }
+    }
   }
 }
 
@@ -43,6 +51,11 @@ export const LIMITS = {
   enhance: { limit: 60, windowMs: 60 * 60_000 }, // Phase 4: photo enhance + studio scenes, per merchant
   platform: { limit: 60, windowMs: 60_000 }, // Phase 6: Shopify/Salla/Zid API calls, per merchant
   connect: { limit: 10, windowMs: 10 * 60_000 }, // Phase 6: OAuth starts, per merchant
+  // Phase 7: a floor under every signed-in API call (src/lib/auth/session.ts), per merchant.
+  merchantWrite: { limit: 120, windowMs: 60_000 },
+  merchantRead: { limit: 600, windowMs: 60_000 },
+  storefront: { limit: 60, windowMs: 60_000 }, // public storefront reads (order toast), per IP
+  callback: { limit: 20, windowMs: 10 * 60_000 }, // OAuth returns, per IP
 } satisfies Record<string, LimitRule>;
 
 const g = globalThis as unknown as { __rl?: RateLimitStore };
@@ -68,6 +81,14 @@ export function rateLimit(scope: keyof typeof LIMITS, id: string, s: RateLimitSt
  * address the proxy saw; earlier entries come from the client and can be
  * forged to dodge rate limits.
  */
+/** A ready 429 response, or null when the call is within its limit. */
+export function limited(scope: keyof typeof LIMITS, id: string): Response | null {
+  const rl = rateLimit(scope, id);
+  return rl.ok
+    ? null
+    : Response.json({ error: "rate_limited", retryAfterSec: rl.retryAfterSec }, { status: 429, headers: { "retry-after": String(rl.retryAfterSec) } });
+}
+
 export function clientIp(headers: Headers): string {
   const real = headers.get("x-real-ip")?.trim();
   if (real) return real;

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 
 /**
@@ -95,6 +95,42 @@ function loadPixels(p: StoreBlueprint["growth"]["pixels"]) {
   }
 }
 
+/** Pixel consent, remembered per store in this browser. */
+const consentKey = (slug: string) => `op_consent:${slug}`;
+type Consent = "granted" | "denied" | null;
+function readConsent(slug: string): Consent {
+  try {
+    const v = localStorage.getItem(consentKey(slug));
+    return v === "granted" || v === "denied" ? v : null;
+  } catch {
+    return null;
+  }
+}
+const anyPixel = (p: StoreBlueprint["growth"]["pixels"]) => Boolean(p.meta || p.tiktok || p.snap || p.ga4);
+
+/** Pixels may load when the store doesn't ask, or the shopper said yes. */
+export function pixelsAllowed(growth: StoreBlueprint["growth"], slug: string): boolean {
+  return !growth.consent.required || readConsent(slug) === "granted";
+}
+
+const CONSENT_TEXT = {
+  ar: { body: "نستخدم أدوات قياس الإعلانات (مثل ميتا وتيك توك) لتحسين إعلاناتنا. هل توافق؟", yes: "موافق", no: "لا، شكراً" },
+  en: { body: "We use ad measurement tools (like Meta and TikTok) to improve our ads. Is that OK?", yes: "Accept", no: "No thanks" },
+};
+
+function ConsentBanner({ locale, onAnswer }: { locale: StoreBlueprint["locale"]; onAnswer: (yes: boolean) => void }) {
+  const t = CONSENT_TEXT[locale];
+  return (
+    <div role="dialog" aria-live="polite" data-testid="consent-banner" className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 bg-zinc-900/95 px-4 py-3 text-sm text-white">
+      <p className="max-w-xl">{t.body}</p>
+      <div className="flex gap-2">
+        <button type="button" onClick={() => onAnswer(true)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-zinc-900" data-testid="consent-yes">{t.yes}</button>
+        <button type="button" onClick={() => onAnswer(false)} className="rounded-lg border border-white/40 px-3 py-1.5" data-testid="consent-no">{t.no}</button>
+      </div>
+    </div>
+  );
+}
+
 const PIXEL_EVENTS: Record<Step | "order", { meta: string; tiktok: string; snap: string; ga4: string }> = {
   view: { meta: "ViewContent", tiktok: "ViewContent", snap: "VIEW_CONTENT", ga4: "view_item" },
   cta: { meta: "InitiateCheckout", tiktok: "InitiateCheckout", snap: "START_CHECKOUT", ga4: "begin_checkout" },
@@ -152,23 +188,51 @@ export function TrackingProvider({ bp, slug, live, info, children }: { bp: Store
   }, [live, info, slug]);
 
   const pixels = bp.growth.pixels;
+  const growth = bp.growth;
+  const [ask, setAsk] = useState(false);
   useEffect(() => {
     if (!live) return;
-    loadPixels(pixels);
-    ctx.step("view", { amount: bp.product.price, currency: bp.product.currency });
-  }, [live, pixels, ctx, bp.product.price, bp.product.currency]);
+    const t = setTimeout(() => {
+      if (pixelsAllowed(growth, slug)) loadPixels(pixels);
+      else if (anyPixel(pixels) && readConsent(slug) === null) setAsk(true);
+      ctx.step("view", { amount: bp.product.price, currency: bp.product.currency });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [live, pixels, growth, slug, ctx, bp.product.price, bp.product.currency]);
 
-  return <TrackingContext.Provider value={ctx}>{children}</TrackingContext.Provider>;
+  const answer = useCallback(
+    (yes: boolean) => {
+      try {
+        localStorage.setItem(consentKey(slug), yes ? "granted" : "denied");
+      } catch {
+        /* private mode: ask again next visit */
+      }
+      setAsk(false);
+      if (yes) {
+        loadPixels(pixels);
+        firePixels("view", { amount: bp.product.price, currency: bp.product.currency });
+      }
+    },
+    [slug, pixels, bp.product.price, bp.product.currency],
+  );
+
+  return (
+    <TrackingContext.Provider value={ctx}>
+      {ask && <ConsentBanner locale={bp.locale} onAnswer={answer} />}
+      {children}
+    </TrackingContext.Provider>
+  );
 }
 
 /** On the receipt: load the store's pixels and fire the order event once per order. */
-export function PurchasePixel({ pixels, orderId, amount, currency }: { pixels: StoreBlueprint["growth"]["pixels"]; orderId: string; amount: number; currency: string }) {
+export function PurchasePixel({ growth, slug, orderId, amount, currency }: { growth: StoreBlueprint["growth"]; slug: string; orderId: string; amount: number; currency: string }) {
+  const pixels = growth.pixels;
   useEffect(() => {
     const key = `op_px_${orderId}`;
-    if (localStorage.getItem(key)) return;
+    if (localStorage.getItem(key) || !pixelsAllowed(growth, slug)) return;
     loadPixels(pixels);
     firePixels("order", { amount, currency, orderId });
     localStorage.setItem(key, "1");
-  }, [pixels, orderId, amount, currency]);
+  }, [growth, slug, pixels, orderId, amount, currency]);
   return null;
 }

@@ -86,6 +86,14 @@ All in the editor's **Growth, Domain & Platforms** tab (`src/components/editor/G
 - **Embed**: the platform section in the editor gives a buy-button link and an iframe snippet for any site or theme.
 - **Not verified against real stores yet.** The adapters follow each platform's current docs, but the Salla and Zid order bodies (`TODO(salla-sandbox)`, `TODO(zid-sandbox)`) and the Shopify flow need one run against a development store each before merchants use them.
 
+## Hardening (Phase 7)
+
+- **Rate limits everywhere**: every signed-in API call counts against a per-merchant floor (600 reads and 120 writes a minute, in `merchantOr401`), on top of each route's own tighter limit. Public routes are limited per IP: checkout, OTP, events, the order toast, OAuth returns and demo codes. Sign-in and sign-up use Better Auth's own limits. A 429 carries `retry-after`. The in-memory store has a hard size cap.
+- **Headers** (`next.config.ts`): `nosniff`, a strict referrer policy, a permissions policy, HSTS, and no `x-powered-by`. Builder pages (dashboard, editor, integrations, sign-in) send `X-Frame-Options: DENY` and `frame-ancestors 'none'` against clickjacking. Store pages, receipts and media can be framed, so the embed snippet works.
+- **Pixel consent**: in the Growth tab, *Ask shoppers before loading pixels*. The store then shows an Arabic or English banner, and ad pixels load only after **Accept**. The answer is remembered per store in the browser, and the receipt's purchase event follows it. Our own anonymous visitor counts aren't third-party tracking and aren't gated.
+- **Health check**: `GET /api/health`.
+- **Deploy guide**: [docs/DEPLOY.md](docs/DEPLOY.md) covers env vars, the volume, domains, platform apps, backups and scaling out.
+
 ## COD Shield
 
 - **Risk score** (`src/lib/cod-shield/score.ts`): `scoreCodOrder()` returns `riskScore` 0–100, `riskLevel` (low < 30 ≤ medium < 60 ≤ high) and `flags`. Signals: fake-looking phones (repeated, sequential, low variety), foreign or mismatched country code, short address or no district, city outside the served list, suspicious name, repeat orders from the same phone in 24h, high order value. A verified OTP lowers the score. Every flag has an Arabic and English label.
@@ -132,9 +140,11 @@ pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→rec
 
 E2E uses the locally installed Chrome (`PW_CHANNEL=chrome`). Set `PW_CHANNEL=chromium` after `npx playwright install chromium` to use Playwright's own browser.
 
-## Known gaps (by design for Phase 1)
+## Known gaps
 
-- No cookie-consent banner yet. If you turn on ad pixels, tell shoppers in your privacy notice (Saudi PDPL); a consent switch is planned for the hardening phase.
+- Pixel consent is off by default for existing and new stores; turn it on per store (recommended under Saudi PDPL). Shoppers should still be told in a privacy notice.
+- No full Content-Security-Policy yet: ad pixels load third-party scripts that differ per platform. Framing is locked down; a script CSP with per-request nonces is the next step.
+- The receipt `/order/<id>` is reachable by anyone with the order id (10 random characters). It shows the name, city and totals, never the phone or address.
 
 - No password reset or email verification yet (phone sign-in needs neither). No team members per store.
 - SQLite + local disk uploads: fine for one server. Move to Postgres + object storage before scaling out.

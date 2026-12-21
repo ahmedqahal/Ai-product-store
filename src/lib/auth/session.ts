@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { limited } from "@/lib/guard/rate-limit";
 import { problem } from "@/lib/http/json";
 import { getAuth } from "./auth";
 
@@ -23,8 +24,15 @@ export async function requireMerchant(next: string): Promise<Merchant> {
   return m;
 }
 
-/** For route handlers: the merchant, or a ready 401 response. */
+/**
+ * For route handlers: the merchant, or a ready 401/429 response. Every signed-in
+ * API call also counts against a per-merchant floor (reads and writes apart),
+ * on top of any tighter limit the route sets.
+ */
 export async function merchantOr401(req: Request): Promise<{ merchant: Merchant } | { res: Response }> {
   const m = await getMerchant(req.headers);
-  return m ? { merchant: m } : { res: problem(401, "unauthorized") };
+  if (!m) return { res: problem(401, "unauthorized") };
+  const read = req.method === "GET" || req.method === "HEAD";
+  const res = limited(read ? "merchantRead" : "merchantWrite", m.id);
+  return res ? { res } : { merchant: m };
 }

@@ -31,7 +31,7 @@ async function Receipt({ params }: { params: PageProps<"/order/[orderId]">["para
 
   return (
     <main dir={dirOf(bp.locale)} lang={bp.locale} style={{ ["--brand" as string]: bp.theme.primary }} className="mx-auto flex min-h-dvh max-w-lg flex-col gap-6 px-4 py-10">
-      {live && <PurchasePixel pixels={live.growth.pixels} orderId={order.id} amount={fromMinor(order.total, cur)} currency={order.currency} />}
+      {live && <PurchasePixel growth={live.growth} slug={store.slug} orderId={order.id} amount={fromMinor(order.total, cur)} currency={order.currency} />}
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="flex size-14 items-center justify-center rounded-full bg-brand text-2xl text-white">✓</div>
         <h1 className="text-2xl font-bold">{d.order.thanks}</h1>

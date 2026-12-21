@@ -3,6 +3,7 @@ import { getMerchant } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { PLATFORMS, type Platform } from "@/lib/db/schema";
 import { appCredentials, getAdapter, redirectUri } from "@/lib/integrations";
+import { clientIp, rateLimit } from "@/lib/guard/rate-limit";
 import { checkState, STATE_COOKIE } from "@/lib/integrations/oauth-state";
 import { saveConnection } from "@/lib/integrations/repo";
 import { normalizeShop, verifyShopifyQuery } from "@/lib/integrations/shopify";
@@ -21,6 +22,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/integrations/cal
     return res;
   };
   if (!PLATFORMS.includes(platform as Platform)) return back("error=unknown_platform");
+  if (!rateLimit("callback", clientIp(req.headers)).ok) return back("error=rate_limited");
   const p = platform as Platform;
   const merchant = await getMerchant(req.headers);
   if (!merchant) return NextResponse.redirect(new URL(`/sign-in?next=/integrations`, url.origin));
