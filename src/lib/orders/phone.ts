@@ -94,3 +94,10 @@ function suspicion(nsn: string): string[] {
   if (new Set(body).size <= 2) flags.push("low_digit_variety");
   return flags;
 }
+
+/** "+966512345678" -> { cc: "966", nsn: "512345678" } for APIs that want them apart. */
+export function splitE164(e164: string): { cc: string; nsn: string } | null {
+  const digits = e164.replace(/^\+/, "");
+  const rule = RULES.find((r) => digits.startsWith(r.cc) && r.nsn.test(digits.slice(r.cc.length)));
+  return rule ? { cc: rule.cc, nsn: digits.slice(rule.cc.length) } : null;
+}

@@ -59,7 +59,7 @@ Everything is off until the merchant turns it on in the editor's **Offers, Shipp
 
 ## Growth, pixels & domain (Phase 5)
 
-All in the editor's **Growth, Pixels & Domain** tab (`src/components/editor/GrowthPanel.tsx`, `GET/POST /api/stores/:id/growth`).
+All in the editor's **Growth, Domain & Platforms** tab (`src/components/editor/GrowthPanel.tsx`, `GET/POST /api/stores/:id/growth`).
 
 - **Funnel** (`src/lib/growth/funnel.ts`): unique visitors per step, counted once per visitor per day: viewed, opened checkout, pressed place order, ordered. Orders and revenue come from the orders table (cancelled and returned excluded), so they match the dashboard. Shows the last 7, 30 or 90 days and the top `utm_source` values. Visitors get an anonymous random id in an `op_vid` cookie (httpOnly, one year). No names or phones are stored in events. Beacon: `POST /api/storefront/:slug/events` (rate limited, re-validated on the server).
 - **Ad pixels**: Meta, TikTok, Snap and GA4 IDs, each checked against the platform's ID format. An empty ID isn't loaded. Live store only, never in the editor preview. Events: view, start checkout, add payment info, and purchase on the receipt (once per order, with value, currency and order id). The loaders follow each platform's base snippet. **Check them with each platform's own pixel helper or test-events tool before spending on ads.**
@@ -71,6 +71,20 @@ All in the editor's **Growth, Pixels & Domain** tab (`src/components/editor/Grow
   - **Custom domain**: the merchant adds a `CNAME` to `CUSTOM_DOMAIN_TARGET` (or the app host) and a `TXT` record `_oneproduct-verify.<domain>` with the shown token, then presses **Check DNS**. Only verified domains are served. The proxy rewrites `/` on a store host to `/d/<host>`.
   - The app hosts come from `APP_HOSTS` and `BETTER_AUTH_URL`. If neither is set, no host is treated as a store domain.
   - HTTPS for each custom domain must be added on the hosting platform (e.g. Railway → Settings → Domains).
+
+## Shopify, Salla & Zid (Phase 6)
+
+`/integrations` (`src/lib/integrations/`). Each platform runs **live** when this server has its app keys, and **sandbox** otherwise. Sandbox uses a built-in sample catalog and sends nothing anywhere, so the whole flow can be tried and tested without a platform account. The page shows which mode each platform is in.
+
+- **Connect**: OAuth authorization code. A signed, 10-minute state cookie binds the return to the same merchant and platform (CSRF). Shopify's callback HMAC is checked and the shop must be `*.myshopify.com`. Tokens are sealed with AES-256-GCM before they are stored (`INTEGRATIONS_KEY`, or derived from `BETTER_AUTH_SECRET`); the browser never sees them. Expiring tokens are refreshed 5 minutes early, one refresh at a time per connection (Salla refresh tokens are single-use).
+  - Shopify: expiring offline tokens (required for apps made from 2026), GraphQL Admin API `2026-10`, scopes `read_products,write_orders`. App webhooks go to `/api/platform-webhooks/shopify` (`app/uninstalled`, `shop/redact`, `customers/redact`, `customers/data_request`, HMAC-checked).
+  - Salla: "custom mode" OAuth (`offline_access`), Merchant API v2. Salla's App Store needs "easy mode" before a public listing (`TODO(salla-sandbox)`).
+  - Zid: both tokens are sent on every call (`Authorization` + `X-Manager-Token`). `ZID_API_BASE` overrides the API host, because Zid's docs show two.
+- **Product pick**: search the connected store's products and press **Build page**. Up to 3 photos are copied into our storage (same SSRF guard as URL import), the AI writes the page from the product's own text, and the price, compare-at price and variants come from the platform. The store is linked to that product.
+- **Mapping** (editor → Growth, Domain & Platforms): each choice on the page maps to a platform variant, and each bundle offer can optionally map to its own platform variant (e.g. a "Pack of 3"). Otherwise the order is sent as variant × quantity. Every variant id is checked against the product on save. A store copy for an A/B test keeps the link.
+- **Order sync**: when the merchant presses **Confirm** on a COD order, it is created in the linked store as an unpaid cash-on-delivery order. Line prices add up to exactly what the shopper agreed to (discounts, the receipt upsell, and the order bump as a custom line on Shopify). The dashboard shows *In platform*, *Sync failed* or *Sync needs setup*, with **Send to platform** to retry. Shopify orders carry an `op-<orderId>` tag that is checked before creating, so a retry can't make a second order. Salla needs a courier id and country id, and Zid a COD payment method id and shipping method id; both are entered once on `/integrations`, and Zid orders by SKU.
+- **Embed**: the platform section in the editor gives a buy-button link and an iframe snippet for any site or theme.
+- **Not verified against real stores yet.** The adapters follow each platform's current docs, but the Salla and Zid order bodies (`TODO(salla-sandbox)`, `TODO(zid-sandbox)`) and the Shopify flow need one run against a development store each before merchants use them.
 
 ## COD Shield
 
@@ -95,7 +109,8 @@ No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=
 4. **Offers**: in *Offers, Shipping & COD* set a shipping fee and "free above", add two cities, turn on the countdown (pick a time), low stock, the order bump, gift, WhatsApp and the receipt upsell, then publish. On the store, check the countdown and progress bar, order with the bump and a gift note, then tap the upsell on the receipt.
 5. **Media**: in the editor's Content & Layout tab, press **Enhance** on a photo and drag the slider to compare; pick a scene and press **Create scene**. Open **Brand kit** from the dashboard, add a logo and a delivery line, save, then press **Apply my brand kit** in the editor.
 6. **Growth**: open your live store in a private window with `?utm_source=tiktok`, place an order, then open the editor's Growth tab and see the funnel. **Make a copy to test**, change the copy's headline, publish it, pick it as version B and turn the test on. Download the CSV.
-7. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
+7. **Platforms**: open **Integrations** from the dashboard, press **Connect** on Salla (sandbox), enter `1` for both order settings, then **Show products** → **Build page** on the oud. In the editor's Growth tab, map the 3-piece offer to the "3 × 100 مل" variant and save. Publish, place an order, confirm it on the dashboard: it shows *In platform*.
+8. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
 
 ## Design notes
 
@@ -106,7 +121,7 @@ No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=
 - **Duplicate-order protection.** Each checkout attempt sends an `Idempotency-Key`. Same key + same body returns the original order; same key + different body is a 409. Enforced in a DB transaction with a primary key, so concurrent double taps also produce one order.
 - **Abuse limits.** Rate limits on checkout, generation and uploads (`src/lib/guard/rate-limit.ts`, in-memory; swap the store for Redis when running more than one instance). Uploads are checked by magic bytes; URL import blocks private/internal addresses (SSRF).
 - **Phones.** Arabic-Indic digits and local formats are normalized to E.164 for SA, AE, KW, QA, BH, OM, EG, JO. Obviously fake numbers raise the COD risk score; they are flagged, not blocked.
-- **Mock/demo mode.** Anything needing live credentials (Moyasar, Tap, Stripe, platform APIs) is marked `TODO` and returns "unavailable" until its phase.
+- **Mock/demo mode.** Anything needing live credentials is marked `TODO`. Payments (Moyasar, Tap, Stripe) return "unavailable"; platform APIs run against a sandbox catalog.
 
 ## Checks
 

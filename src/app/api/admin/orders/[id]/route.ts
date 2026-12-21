@@ -5,6 +5,8 @@ import { merchantOr401 } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { json, problem, readJson } from "@/lib/http/json";
 import { TRIAGE_ACTIONS, triageOrder } from "@/lib/orders/service";
+import { getStore } from "@/lib/stores/repo";
+import { syncOrder, wantsSync } from "@/lib/integrations/sync";
 
 const Body = z.object({ action: z.enum(TRIAGE_ACTIONS) });
 
@@ -22,5 +24,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/admin/orders/[i
     startRetryTimer(getDb);
     after(() => deliverDue(db).catch((e) => console.error("[webhooks]", e)));
   }
-  return json({ id: out.id, status: out.status, confirmationStatus: out.confirmationStatus });
+  // Phase 6: a confirmed COD order is copied to the linked Shopify/Salla/Zid store for fulfilment.
+  const store = getStore(db, out.storeId);
+  const sync = body.data.action === "confirm" && out.syncStatus !== "synced" && store && wantsSync(store);
+  if (sync) after(() => syncOrder(db, out.id).catch((e) => console.error("[integrations] sync", e)));
+  return json({ id: out.id, status: out.status, confirmationStatus: out.confirmationStatus, syncing: Boolean(sync) });
 }

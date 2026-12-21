@@ -41,6 +41,8 @@ export const LIMITS = {
   export: { limit: 20, windowMs: 60_000 },
   domains: { limit: 20, windowMs: 60 * 60_000 }, // DNS checks per merchant
   enhance: { limit: 60, windowMs: 60 * 60_000 }, // Phase 4: photo enhance + studio scenes, per merchant
+  platform: { limit: 60, windowMs: 60_000 }, // Phase 6: Shopify/Salla/Zid API calls, per merchant
+  connect: { limit: 10, windowMs: 10 * 60_000 }, // Phase 6: OAuth starts, per merchant
 } satisfies Record<string, LimitRule>;
 
 const g = globalThis as unknown as { __rl?: RateLimitStore };

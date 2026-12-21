@@ -26,11 +26,30 @@ export const stores = sqliteTable(
     /** Phase 5: <subdomain>.<STORE_ROOT_DOMAIN>, and the HMAC secret for outbound webhooks. */
     subdomain: text("subdomain"),
     webhookSecret: text("webhook_secret"),
+    /** Phase 6: the Shopify/Salla/Zid product this store sells, and how its choices map to that product's variants. */
+    platformLink: text("platform_link", { mode: "json" }).$type<PlatformLink>(),
   },
   (t) => [uniqueIndex("stores_slug_uq").on(t.slug), index("stores_merchant_idx").on(t.merchantId), uniqueIndex("stores_subdomain_uq").on(t.subdomain)],
 );
 
 export type OrderFlags = string[];
+
+export const PLATFORMS = ["shopify", "salla", "zid"] as const;
+export type Platform = (typeof PLATFORMS)[number];
+
+/** One line on the platform: which variant, by id and SKU (Salla and Zid order by SKU). */
+export type ExternalVariantRef = { id: string; sku?: string; title?: string };
+
+export type PlatformLink = {
+  integrationId: string;
+  productId: string;
+  productTitle: string;
+  /** Our variant id (or "_default" when the store has none) -> the platform variant. */
+  variantMap: Record<string, ExternalVariantRef>;
+  /** Optional: a bundle tier sold as its own platform variant ("Pack of 3"). Sent as qty 1 of that variant. */
+  tierMap: Record<string, ExternalVariantRef>;
+  syncOrders: boolean;
+};
 
 export const orders = sqliteTable(
   "orders",
@@ -71,6 +90,11 @@ export const orders = sqliteTable(
     abArm: text("ab_arm", { enum: ["a", "b"] }),
     utmSource: text("utm_source"),
     utmCampaign: text("utm_campaign"),
+    /** Phase 6: copy of the order in the merchant's Shopify/Salla/Zid admin. */
+    syncStatus: text("sync_status", { enum: ["none", "pending", "synced", "failed", "needs_setup"] }).notNull().default("none"),
+    externalOrderId: text("external_order_id"),
+    syncError: text("sync_error"),
+    syncAttempts: integer("sync_attempts").notNull().default(0),
     /** COD Shield */
     riskScore: integer("risk_score").notNull().default(0),
     riskLevel: text("risk_level", { enum: ["low", "medium", "high"] }).notNull().default("low"),
@@ -254,3 +278,44 @@ export const domains = sqliteTable(
 export type EventRow = typeof events.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
 export type DomainRow = typeof domains.$inferSelect;
+
+/**
+ * Phase 6: a merchant's connection to Shopify, Salla or Zid. Tokens are
+ * sealed with AES-256-GCM (see lib/integrations/crypto.ts), never stored plain.
+ * mode "sandbox" = no app credentials on this server; a built-in sample catalog.
+ */
+export const integrations = sqliteTable(
+  "integrations",
+  {
+    id: text("id").primaryKey(),
+    merchantId: text("merchant_id").notNull(),
+    platform: text("platform", { enum: PLATFORMS }).notNull(),
+    mode: text("mode", { enum: ["live", "sandbox"] }).notNull(),
+    /** Shopify: shop.myshopify.com. Salla/Zid: the store id. */
+    shop: text("shop").notNull(),
+    shopName: text("shop_name").notNull().default(""),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    /** Zid only: the second token (sent as the Bearer). */
+    extraToken: text("extra_token"),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+    scope: text("scope"),
+    settings: text("settings", { mode: "json" }).$type<IntegrationSettings>().notNull().default(sql`'{}'`),
+    status: text("status", { enum: ["connected", "needs_reconnect", "uninstalled"] }).notNull().default("connected"),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`0`).$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex("integrations_shop_uq").on(t.merchantId, t.platform, t.shop), index("integrations_merchant_idx").on(t.merchantId)],
+);
+export type IntegrationRow = typeof integrations.$inferSelect;
+
+/** Platform ids an order needs that can't be guessed (entered once on /integrations). */
+export type IntegrationSettings = {
+  /** Salla: shipping company id and country id for created orders. */
+  sallaCourierId?: string;
+  sallaCountryId?: string;
+  /** Zid: the store's cash-on-delivery payment method id and shipping method id. */
+  zidPaymentMethodId?: string;
+  zidShippingMethodId?: string;
+};
