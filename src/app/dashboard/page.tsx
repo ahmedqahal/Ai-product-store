@@ -18,6 +18,7 @@ async function DashboardLoader() {
     layoutMode: s.draft.layoutMode,
     published: Boolean(s.publishedAt),
   }));
+  const linked = new Set(listStores(db, merchant.id).filter((s) => s.platformLink?.syncOrders).map((s) => s.id));
   const orders = listRecentOrders(db, merchant.id).map((o) => ({
     id: o.id,
     storeId: o.storeId,
@@ -34,6 +35,9 @@ async function DashboardLoader() {
     riskLevel: o.riskLevel,
     flags: o.flags,
     confirmationStatus: o.confirmationStatus,
+    syncStatus: o.syncStatus,
+    syncError: o.syncError,
+    linked: linked.has(o.storeId),
   }));
   return <Dashboard stores={stores} orders={orders} merchant={{ name: merchant.name, contact: merchant.phoneNumber ?? merchant.email }} />;
 }

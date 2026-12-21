@@ -43,6 +43,13 @@
       "when": 1797894869410,
       "tag": "0005_phase5_growth",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797895760411,
+      "tag": "0006_phase6_platforms",
+      "breakpoints": true
     }
   ]
 }

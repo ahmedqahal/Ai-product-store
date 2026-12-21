@@ -85,5 +85,8 @@ export function cloneStore(db: Db, source: StoreRow, merchantId: string): StoreR
     // The copy never runs its own test or sends the source's webhooks.
     growth: { ...source.draft.growth, abTest: { enabled: false }, outboundWebhookUrl: "" },
   });
-  return createStore(db, draft, { aiProvider: source.aiProvider ?? undefined, aiStatus: source.aiStatus ?? undefined, merchantId });
+  const copy = createStore(db, draft, { aiProvider: source.aiProvider ?? undefined, aiStatus: source.aiStatus ?? undefined, merchantId });
+  // Same product on the platform: version B's confirmed orders sync like A's.
+  if (!source.platformLink) return copy;
+  return db.update(stores).set({ platformLink: source.platformLink }).where(eq(stores.id, copy.id)).returning().get();
 }

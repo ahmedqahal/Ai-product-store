@@ -26,6 +26,10 @@ type OrderItem = {
   riskLevel: "low" | "medium" | "high";
   flags: string[];
   confirmationStatus: "unverified" | "otp_verified" | "confirmed" | "flagged";
+  /** Phase 6: copy in the linked Shopify/Salla/Zid store. */
+  syncStatus: "none" | "pending" | "synced" | "failed" | "needs_setup";
+  syncError: string | null;
+  linked: boolean;
 };
 
 const L = {
@@ -37,6 +41,8 @@ const L = {
     conf: { unverified: "Unverified", otp_verified: "OTP verified", confirmed: "Confirmed", flagged: "Flagged" },
     st: { pending_confirmation: "Pending", confirmed: "Confirmed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" } as Record<string, string>,
     lv: { low: "Low", medium: "Medium", high: "High" },
+    integrations: "Integrations", resync: "Send to platform",
+    sync: { none: "", pending: "Sending…", synced: "In platform", failed: "Sync failed", needs_setup: "Sync needs setup" } as Record<string, string>,
   },
   ar: {
     title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", brand: "هوية العلامة", exportCsv: "تصدير CSV", exportXlsx: "تصدير Excel", edit: "تعديل", view: "عرض", draft: "مسودة",
@@ -46,6 +52,8 @@ const L = {
     conf: { unverified: "غير موثّق", otp_verified: "موثّق برمز", confirmed: "مؤكَّد", flagged: "مُعلَّم" },
     st: { pending_confirmation: "بانتظار التأكيد", confirmed: "مؤكَّد", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي", returned: "مرتجع" } as Record<string, string>,
     lv: { low: "منخفضة", medium: "متوسطة", high: "عالية" },
+    integrations: "الربط بالمنصات", resync: "أرسل إلى المنصة",
+    sync: { none: "", pending: "جارٍ الإرسال…", synced: "في المنصة", failed: "فشل الإرسال", needs_setup: "الإرسال يحتاج إعداداً" } as Record<string, string>,
   },
 };
 
@@ -86,8 +94,20 @@ export function Dashboard({
     }).catch(() => null);
     if (res?.ok) {
       const out = await res.json();
-      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: out.status, confirmationStatus: out.confirmationStatus } : o)));
+      setOrders((prev) =>
+        prev.map((o) => (o.id === id ? { ...o, status: out.status, confirmationStatus: out.confirmationStatus, syncStatus: out.syncing ? "pending" : o.syncStatus } : o)),
+      );
       setTouched((prev) => new Set(prev).add(id));
+    }
+    setBusy(null);
+  }
+
+  async function resync(id: string) {
+    setBusy(id + "sync");
+    const res = await fetch(`/api/admin/orders/${id}/sync`, { method: "POST" }).catch(() => null);
+    if (res?.ok) {
+      const out = (await res.json()) as { syncStatus: OrderItem["syncStatus"]; syncError: string | null };
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, syncStatus: out.syncStatus, syncError: out.syncError } : o)));
     }
     setBusy(null);
   }
@@ -99,7 +119,7 @@ export function Dashboard({
           <h1 className="text-2xl font-bold">{d.title}</h1>
           <p data-testid="merchant" className="text-sm text-zinc-600" dir="auto">{merchant.name}{merchant.contact && merchant.contact !== merchant.name ? ` · ${merchant.contact}` : ""}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={async () => {
@@ -114,6 +134,7 @@ export function Dashboard({
             {lang === "ar" ? "English" : "العربية"}
           </button>
           <Link href="/brand" className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm" data-testid="brand-link">{d.brand}</Link>
+          <Link href="/integrations" className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm" data-testid="integrations-link">{d.integrations}</Link>
           <Link href="/create" className="rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white">{d.create}</Link>
         </div>
       </header>
@@ -198,7 +219,23 @@ export function Dashboard({
                         <span className="block text-xs text-zinc-500">× {o.qty}</span>
                       </td>
                       <td className="p-3" data-testid="confirmation">{d.conf[o.confirmationStatus]}</td>
-                      <td className="p-3" data-testid="status">{d.st[o.status] ?? o.status}</td>
+                      <td className="p-3" data-testid="status">
+                        {d.st[o.status] ?? o.status}
+                        {o.syncStatus !== "none" && (
+                          <span
+                            data-testid="sync-status"
+                            title={o.syncError ?? undefined}
+                            className={`mt-1 block text-xs ${o.syncStatus === "synced" ? "text-teal-700" : o.syncStatus === "pending" ? "text-zinc-500" : "text-red-700"}`}
+                          >
+                            {d.sync[o.syncStatus]}
+                          </span>
+                        )}
+                        {o.linked && o.status === "confirmed" && (o.syncStatus === "failed" || o.syncStatus === "needs_setup" || o.syncStatus === "none") && (
+                          <button type="button" disabled={busy !== null} onClick={() => resync(o.id)} className="mt-1 text-xs font-semibold text-teal-700 hover:underline" data-testid="resync">
+                            {d.resync}
+                          </button>
+                        )}
+                      </td>
                       <td className="p-3">
                         <div className="flex flex-col gap-1">
                           {(["confirm", "hold", "cancel"] as const).map((a) => (

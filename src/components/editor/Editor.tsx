@@ -9,6 +9,7 @@ import { dirOf, t } from "@/lib/i18n/dict";
 import type { StudioResult } from "@/lib/studio/schema";
 import { BrandKitBar } from "./BrandKitBar";
 import { GrowthPanel } from "./GrowthPanel";
+import { PlatformPanel } from "./PlatformPanel";
 import { OffersPanel } from "./OffersPanel";
 import { PhotosPanel } from "./PhotosPanel";
 import { StudioPanel } from "./StudioPanel";
@@ -311,6 +312,7 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
           </Panel>
           <Panel title={d.tabGrowth} open={open === "growth"} onToggle={() => setOpen(open === "growth" ? null : "growth")}>
             <GrowthPanel storeId={storeId} bp={bp} update={update} flush={flush} />
+            <PlatformPanel storeId={storeId} slug={slug} bp={bp} />
           </Panel>
         </aside>
 
