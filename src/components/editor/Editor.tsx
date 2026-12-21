@@ -7,6 +7,7 @@ import { switchLayout } from "@/lib/blueprint/build";
 import { CURRENCIES, type Currency, type Sections, type StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
 import type { StudioResult } from "@/lib/studio/schema";
+import { OffersPanel } from "./OffersPanel";
 import { StudioPanel } from "./StudioPanel";
 
 type SaveState = "saved" | "saving" | "unsaved" | "error";
@@ -288,7 +289,7 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
               <p className="text-xs text-zinc-500">{d.riskHint}</p>
               <Link href="/dashboard" className="text-sm font-semibold text-teal-700 hover:underline">{d.openDashboard}</Link>
             </Field>
-            <Upcoming phase={2} items={d.offersPreview} note={d.comingPhase(2)} />
+            <OffersPanel bp={bp} update={update} />
           </Panel>
           <Panel title={d.tabGrowth} open={open === "growth"} onToggle={() => setOpen(open === "growth" ? null : "growth")}>
             <Upcoming phase={5} items={d.growthPreview} note={d.comingPhase(5)} />

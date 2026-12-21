@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { t } from "@/lib/i18n/dict";
-import { computeTotals, formatMoney } from "@/lib/money";
+import { computeTotals, formatMoney, toMinor } from "@/lib/money";
 import { normalizePhone } from "@/lib/orders/phone";
 import { Icon } from "./icons";
+import { FreeShippingBar, WhatsAppButton } from "./offers";
 import type { StoreMode } from "./StoreView";
 
 type Props = {
@@ -15,11 +16,12 @@ type Props = {
   mode: StoreMode;
   tierId: string | null;
   qty: number;
+  offer: "exit" | null;
   onClose: () => void;
 };
 
 /** COD checkout drawer. One idempotency key per opened sheet, reused on retries. */
-export function CheckoutSheet({ bp, slug, mode, tierId, qty, onClose }: Props) {
+export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: Props) {
   const d = t(bp.locale).store;
   const router = useRouter();
   const idemKey = useRef(`ck_${crypto.randomUUID()}`);
@@ -31,7 +33,15 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, onClose }: Props) {
   const otpOn = bp.checkout.codOtp.enabled;
   const [otp, setOtp] = useState<{ challengeId: string; phone: string; demoCode?: string } | null>(null);
   const [code, setCode] = useState("");
-  const totals = useMemo(() => computeTotals(bp, { tierId, qty, city: form.city }), [bp, tierId, qty, form.city]);
+  const [bump, setBump] = useState(false);
+  const [isGift, setIsGift] = useState(false);
+  const [giftNote, setGiftNote] = useState("");
+  const cities = bp.shipping.cities.filter((c) => c.city.trim());
+  const [cityChoice, setCityChoice] = useState<string>(""); // "" = not chosen, "__other" = typed
+  const ob = bp.offers.orderBump;
+  const bumpOn = ob.enabled && ob.label.trim() !== "" && ob.price > 0;
+  const giftOn = bp.offers.gift.enabled;
+  const totals = useMemo(() => computeTotals(bp, { tierId, qty, city: form.city, bump, offer }), [bp, tierId, qty, form.city, bump, offer]);
   const fmt = (m: number) => formatMoney(m, totals.currency, bp.locale);
 
   useEffect(() => {
@@ -99,7 +109,16 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, onClose }: Props) {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": idemKey.current },
-        body: JSON.stringify({ slug, tierId, qty, customer: form, otpChallengeId: otp?.challengeId }),
+        body: JSON.stringify({
+          slug,
+          tierId,
+          qty,
+          customer: form,
+          otpChallengeId: otp?.challengeId,
+          bump: bumpOn && bump,
+          offer,
+          gift: giftOn && isGift ? { note: giftNote } : undefined,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.redirectTo) {
@@ -147,8 +166,55 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, onClose }: Props) {
         <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
           {field("name", d.fullName, { autoComplete: "name", required: true })}
           {field("phone", d.phone, { autoComplete: "tel", inputMode: "tel", dir: "ltr", placeholder: d.phonePh, required: true, className: "text-start" })}
-          {field("city", d.city, { autoComplete: "address-level2", required: true })}
+          {cities.length > 0 ? (
+            <label className="flex flex-col gap-1">
+              <span className="text-sm font-medium">{d.city}</span>
+              <select
+                value={cityChoice}
+                data-testid="city-select"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setCityChoice(v);
+                  setForm((f) => ({ ...f, city: v === "__other" ? "" : v }));
+                }}
+                aria-invalid={Boolean(errors.city)}
+                className={`rounded-xl border bg-white px-3 py-3 text-base outline-none focus:border-brand ${errors.city ? "border-red-500" : "border-zinc-300"}`}
+              >
+                <option value="" disabled>{d.citySelect}</option>
+                {cities.map((c) => <option key={c.city} value={c.city}>{c.city}</option>)}
+                <option value="__other">{d.cityOther}</option>
+              </select>
+              {errors.city && cityChoice !== "__other" && <span className="text-xs text-red-600">{errors.city}</span>}
+            </label>
+          ) : null}
+          {(cities.length === 0 || cityChoice === "__other") && field("city", cities.length ? d.cityOther : d.city, { autoComplete: "address-level2", required: true })}
           {field("address", d.address, { autoComplete: "street-address", required: true })}
+
+          {bumpOn && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-accent bg-accent/10 p-3 text-sm font-semibold" data-testid="order-bump">
+              <input type="checkbox" className="size-5 accent-brand" checked={bump} onChange={(e) => setBump(e.target.checked)} />
+              {d.bumpAdd(ob.label, fmt(toMinor(ob.price, totals.currency)))}
+            </label>
+          )}
+
+          {giftOn && (
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" className="size-4 accent-brand" checked={isGift} onChange={(e) => setIsGift(e.target.checked)} data-testid="gift-toggle" />
+                {d.giftToggle}
+              </label>
+              {isGift && (
+                <textarea
+                  aria-label={d.giftNote}
+                  placeholder={d.giftNote}
+                  maxLength={200}
+                  value={giftNote}
+                  onChange={(e) => setGiftNote(e.target.value)}
+                  className="min-h-16 rounded-xl border border-zinc-300 px-3 py-2 text-base outline-none focus:border-brand"
+                />
+              )}
+            </div>
+          )}
 
           <div className="mt-2 flex items-center gap-2 rounded-xl bg-zinc-50 p-3 text-sm font-medium">
             <Icon name="cash" className="text-brand" />
@@ -160,9 +226,13 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, onClose }: Props) {
             {totals.discount > 0 && (
               <div className="flex justify-between text-green-700"><dt>{d.discount}</dt><dd>-{fmt(totals.discount)}</dd></div>
             )}
+            {totals.bump > 0 && (
+              <div className="flex justify-between"><dt>{d.addOn}: {ob.label}</dt><dd>{fmt(totals.bump)}</dd></div>
+            )}
             <div className="flex justify-between"><dt>{d.shipping}</dt><dd>{totals.shipping === 0 ? d.free : fmt(totals.shipping)}</dd></div>
             <div className="mt-1 flex justify-between border-t border-zinc-200 pt-2 text-base font-bold"><dt>{d.total}</dt><dd data-testid="total">{fmt(totals.total)}</dd></div>
           </dl>
+          <FreeShippingBar bp={bp} gap={totals.freeShippingGap} goods={totals.subtotal - totals.discount + totals.bump} />
 
           {otp && otp.phone === form.phone && (
             <div className="flex flex-col gap-2 rounded-xl border border-brand/40 bg-brand/5 p-3" data-testid="otp-step">
@@ -193,6 +263,7 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, onClose }: Props) {
           <button type="submit" disabled={busy || preview || (Boolean(otp) && otp?.phone === form.phone && code.length < 6)} className="mt-1 w-full rounded-xl bg-brand px-6 py-4 text-lg font-bold text-white disabled:opacity-60">
             {busy ? d.placing : otpOn && !(otp && otp.phone === form.phone) ? d.sendCode : otpOn ? d.otpVerify : d.placeOrder}
           </button>
+          <WhatsAppButton bp={bp} qty={totals.qty} total={totals.total} />
           {preview && <p className="text-center text-xs text-zinc-500">Preview: orders are disabled here.</p>}
         </form>
       </div>

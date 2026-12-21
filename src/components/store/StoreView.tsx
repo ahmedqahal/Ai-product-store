@@ -6,6 +6,7 @@ import { dirOf, t } from "@/lib/i18n/dict";
 import { computeTotals, formatAmount, formatMoney } from "@/lib/money";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { Icon } from "./icons";
+import { Countdown, ExitOffer, FreeShippingBar, LowStock, RecentOrderToast, WhatsAppButton } from "./offers";
 
 export type StoreMode = "live" | "preview";
 
@@ -28,9 +29,11 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
   const [qty, setQty] = useState(1);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [imgIdx, setImgIdx] = useState(0);
+  // Exit-intent offer accepted this visit: applied (and re-checked) on the server.
+  const [offer, setOffer] = useState<"exit" | null>(null);
 
   const activeTier = tiers.find((x) => x.id === tierId) ?? null;
-  const totals = useMemo(() => computeTotals(bp, { tierId: activeTier?.id, qty }), [bp, activeTier, qty]);
+  const totals = useMemo(() => computeTotals(bp, { tierId: activeTier?.id, qty, offer }), [bp, activeTier, qty, offer]);
   const cta = bp.copy.ctaLabel || (bp.layoutMode === "product_only" ? d.store.buyNow : d.store.orderNow);
   const images = bp.product.images;
   const current = images[Math.min(imgIdx, images.length - 1)];
@@ -78,6 +81,8 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
         <div className="flex flex-col gap-4">
           <h1 className="text-2xl font-bold leading-tight @3xl:text-4xl">{bp.copy.heroHeadline || bp.product.name}</h1>
           {bp.copy.heroSubheadline && <p className="text-base text-zinc-600 @3xl:text-lg">{bp.copy.heroSubheadline}</p>}
+
+          <Countdown bp={bp} />
 
           <div className="flex items-baseline gap-3">
             <span className="text-2xl font-bold text-brand" data-testid="price">
@@ -130,6 +135,8 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
             </div>
           ) : null}
 
+          <LowStock bp={bp} />
+
           <button
             type="button"
             onClick={openCheckout}
@@ -139,7 +146,11 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
             {cta} · {formatMoney(totals.subtotal - totals.discount, totals.currency, bp.locale)}
           </button>
 
-          {(bp.copy.deliveryLine || bp.offers.trustBadges.enabled) && (
+          <WhatsAppButton bp={bp} qty={totals.qty} total={totals.subtotal - totals.discount} />
+          <FreeShippingBar bp={bp} gap={totals.freeShippingGap} goods={totals.subtotal - totals.discount} />
+          {offer && <p className="text-sm font-semibold text-green-700">✓ {d.store.exitApplied}</p>}
+
+          {(bp.copy.deliveryLine || (bp.offers.trustBadges.enabled && bp.offers.trustBadges.items.length > 0)) && (
             <div className="flex flex-col gap-2 text-sm text-zinc-600">
               {bp.copy.deliveryLine && <p>{bp.copy.deliveryLine}</p>}
               {bp.offers.trustBadges.enabled && (
@@ -280,8 +291,19 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
       </div>
 
       {checkoutOpen && (
-        <CheckoutSheet bp={bp} slug={slug} mode={mode} tierId={activeTier?.id ?? null} qty={qty} onClose={() => setCheckoutOpen(false)} />
+        <CheckoutSheet bp={bp} slug={slug} mode={mode} tierId={activeTier?.id ?? null} qty={qty} offer={offer} onClose={() => setCheckoutOpen(false)} />
       )}
+
+      <RecentOrderToast bp={bp} slug={slug} mode={mode} />
+      <ExitOffer
+        bp={bp}
+        slug={slug}
+        mode={mode}
+        onAccept={() => {
+          setOffer("exit");
+          setCheckoutOpen(true);
+        }}
+      />
     </div>
   );
 }
