@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { deliverDue, notifyOrder, startRetryTimer } from "@/lib/growth/webhooks";
 import { getDb } from "@/lib/db/client";
 import { clientIp, rateLimit } from "@/lib/guard/rate-limit";
 import { json, problem, readJson } from "@/lib/http/json";
@@ -22,10 +24,18 @@ export async function POST(req: Request) {
   const result = createCodOrder(getDb(), body.data, key.data);
   if (result.kind === "error") return problem(result.status, result.code);
 
+  if (result.kind === "created") sendWebhook(result.order);
   const start = await getPaymentAdapter("cod").start(result.order, { baseUrl: new URL(req.url).origin });
   const redirectTo = start.kind === "confirmed" ? start.redirectTo : `/order/${result.order.id}`;
   return json(
     { orderId: result.order.id, redirectTo, replayed: result.kind === "replayed" },
     { status: result.kind === "created" ? 201 : 200, headers: result.kind === "replayed" ? { "idempotent-replayed": "true" } : undefined },
   );
+}
+
+function sendWebhook(order: Parameters<typeof notifyOrder>[3]) {
+  const db = getDb();
+  if (!notifyOrder(db, order.storeId, "order.created", order)) return;
+  startRetryTimer(getDb);
+  after(() => deliverDue(db).catch((e) => console.error("[webhooks]", e)));
 }

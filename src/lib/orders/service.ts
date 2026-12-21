@@ -8,6 +8,7 @@ import { CURRENCY_COUNTRY, scoreCodOrder } from "@/lib/cod-shield/score";
 import { findUsableChallenge } from "@/lib/cod-shield/otp";
 import { computeTotals, findCityRule, toMinor } from "@/lib/money";
 import { getStoreBySlug } from "@/lib/stores/repo";
+import { verifyAttribution } from "@/lib/growth/storefront";
 import { normalizePhone } from "./phone";
 
 const orderId = customAlphabet("0123456789ABCDEFGHJKLMNPQRSTUVWXYZ", 10);
@@ -23,6 +24,15 @@ export const CodOrderInput = z.object({
   bump: z.boolean().optional(),
   offer: z.enum(["exit"]).nullish(),
   gift: z.object({ note: z.string().trim().max(200).default("") }).nullish(),
+  /** Phase 5: anonymous attribution, re-checked on the server. Not part of the request hash. */
+  attribution: z
+    .object({
+      visitorId: z.string().max(40).nullish(),
+      abTestId: z.string().max(40).nullish(),
+      utmSource: z.string().max(60).nullish(),
+      utmCampaign: z.string().max(60).nullish(),
+    })
+    .nullish(),
   customer: z.object({
     name: z.string().trim().min(2).max(80),
     phone: z.string().trim().min(6).max(24),
@@ -114,6 +124,7 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
     otpVerified,
   });
   const confirmationStatus = risk.riskLevel === "high" ? "flagged" : otpVerified ? "otp_verified" : "unverified";
+  const attr = verifyAttribution(db, store, input.attribution ?? {});
 
   try {
     // Transaction + primary key on the idempotency row make concurrent
@@ -150,6 +161,11 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
           riskLevel: risk.riskLevel,
           confirmationStatus,
           locale: bp.locale,
+          visitorId: attr.visitorId,
+          abTestId: attr.abTestId,
+          abArm: attr.abArm,
+          utmSource: attr.utmSource,
+          utmCampaign: attr.utmCampaign,
         })
         .returning()
         .get();

@@ -36,6 +36,13 @@
       "when": 1797858271288,
       "tag": "0004_phase4_brand_kit",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797894869410,
+      "tag": "0005_phase5_growth",
+      "breakpoints": true
     }
   ]
 }

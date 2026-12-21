@@ -9,6 +9,7 @@ import { normalizePhone } from "@/lib/orders/phone";
 import { Icon } from "./icons";
 import { FreeShippingBar, WhatsAppButton } from "./offers";
 import type { StoreMode } from "./StoreView";
+import { useTracking } from "./tracking";
 
 type Props = {
   bp: StoreBlueprint;
@@ -25,6 +26,7 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
   const d = t(bp.locale).store;
   const router = useRouter();
   const idemKey = useRef(`ck_${crypto.randomUUID()}`);
+  const track = useTracking();
   const [form, setForm] = useState({ name: "", phone: "", city: "", address: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof typeof form | "form", string>>>({});
   const [busy, setBusy] = useState(false);
@@ -96,6 +98,7 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
     if (busy || preview || !validate()) return;
+    track.step("checkout");
     if (otpOn && (!otp || otp.phone !== form.phone)) {
       await sendCode();
       return;
@@ -118,6 +121,7 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
           bump: bumpOn && bump,
           offer,
           gift: giftOn && isGift ? { note: giftNote } : undefined,
+          attribution: track.attribution(),
         }),
       });
       const data = await res.json().catch(() => ({}));

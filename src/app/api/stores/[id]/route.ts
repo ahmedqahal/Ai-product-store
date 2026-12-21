@@ -9,7 +9,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/stores/[id]">) {
   const { id } = await ctx.params;
   const store = getOwnedStore(getDb(), id, auth.merchant.id);
   if (!store) return problem(404, "not_found");
-  return json(store);
+  const { webhookSecret: _secret, ...safe } = store; // the secret is only shown in the Growth tab
+  void _secret;
+  return json(safe);
 }
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/stores/[id]">) {
@@ -25,6 +27,11 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/stores/[id]">)
     body = JSON.parse(text);
   } catch {
     return problem(400, "invalid_json");
+  }
+  // An A/B variant must be another store of the same merchant.
+  const variantId = (body.draft as { growth?: { abTest?: { variantStoreId?: unknown } } } | undefined)?.growth?.abTest?.variantStoreId;
+  if (typeof variantId === "string" && variantId && (variantId === id || !getOwnedStore(db, variantId, auth.merchant.id))) {
+    return problem(400, "validation_failed", { message: "growth.abTest.variantStoreId: not one of your other stores" });
   }
   const result = updateDraft(db, id, body.draft);
   if ("error" in result) return result.error === "not_found" ? problem(404, "not_found") : problem(400, "validation_failed", { message: result.error });

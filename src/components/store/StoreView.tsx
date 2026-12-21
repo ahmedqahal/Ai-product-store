@@ -6,6 +6,7 @@ import { dirOf, t } from "@/lib/i18n/dict";
 import { computeTotals, formatAmount, formatMoney } from "@/lib/money";
 import { BeforeAfter } from "@/components/media/BeforeAfter";
 import { CheckoutSheet } from "./CheckoutSheet";
+import { TrackingProvider, useTracking, type TrackingInfo } from "./tracking";
 import { Icon } from "./icons";
 import { Countdown, ExitOffer, FreeShippingBar, LowStock, RecentOrderToast, WhatsAppButton } from "./offers";
 
@@ -19,7 +20,16 @@ const radius = { none: "rounded-none", md: "rounded-lg", xl: "rounded-2xl" } as 
  * Layout uses container queries (@container), not viewport breakpoints, so
  * the editor's mobile/desktop preview frames lay out like real devices.
  */
-export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode: StoreMode }) {
+export function StoreView({ bp, slug, mode, tracking }: { bp: StoreBlueprint; slug: string; mode: StoreMode; tracking?: TrackingInfo }) {
+  return (
+    <TrackingProvider bp={bp} slug={slug} live={mode === "live"} info={tracking}>
+      <StoreBody bp={bp} slug={slug} mode={mode} />
+    </TrackingProvider>
+  );
+}
+
+function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode: StoreMode }) {
+  const track = useTracking();
   const d = t(bp.locale);
   const s = bp.sections;
   const r = radius[bp.theme.radius];
@@ -43,7 +53,10 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
   const beforeAfter = cmp.mode === "before_after" && cmp.beforeImage && cmp.afterImage;
   const style = { "--brand": bp.theme.primary, "--accent": bp.theme.accent } as CSSProperties;
 
-  const openCheckout = () => setCheckoutOpen(true);
+  const openCheckout = () => {
+    track.step("cta");
+    setCheckoutOpen(true);
+  };
 
   return (
     <div dir={dirOf(bp.locale)} lang={bp.locale} style={style} className="@container relative min-h-full bg-white text-zinc-900">
@@ -328,6 +341,7 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
         mode={mode}
         onAccept={() => {
           setOffer("exit");
+          track.step("cta");
           setCheckoutOpen(true);
         }}
       />

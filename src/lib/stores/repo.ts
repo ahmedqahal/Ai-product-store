@@ -77,3 +77,13 @@ export function listStores(db: Db, merchantId: string): StoreRow[] {
 export function saveStudio(db: Db, storeId: string, studio: StoreRow["studio"]): void {
   db.update(stores).set({ studio }).where(eq(stores.id, storeId)).run();
 }
+
+/** A/B helper: copy a store's draft into a new unpublished store for the same merchant. */
+export function cloneStore(db: Db, source: StoreRow, merchantId: string): StoreRow {
+  const draft = StoreBlueprint.parse({
+    ...source.draft,
+    // The copy never runs its own test or sends the source's webhooks.
+    growth: { ...source.draft.growth, abTest: { enabled: false }, outboundWebhookUrl: "" },
+  });
+  return createStore(db, draft, { aiProvider: source.aiProvider ?? undefined, aiStatus: source.aiStatus ?? undefined, merchantId });
+}
