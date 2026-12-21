@@ -143,25 +143,38 @@ export const ShippingCityRule = z.object({
   freeAbove: z.number().nonnegative().optional(),
 });
 
-/** Phase 2 options: present now, all off by default. */
+export const EVENT_PRESETS = ["none", "ramadan", "eid_fitr", "eid_adha", "national_day_sa", "founding_day_sa", "white_friday"] as const;
+export type EventPreset = (typeof EVENT_PRESETS)[number];
+export const TRUST_BADGES = ["cod", "fast_shipping", "easy_replacement", "quality_checked"] as const;
+
+/**
+ * Phase 2 options, all off by default. Urgency and social proof must be
+ * true: the countdown ends at a real time and disappears after it, low
+ * stock is the merchant's own count, and the order toast shows only real
+ * recent orders (city and time, never names).
+ */
 export const Offers = z.object({
   countdown: z.object({ enabled: z.boolean().default(false), endsAt: z.string().optional() }).prefault({}),
   lowStock: z.object({ enabled: z.boolean().default(false), count: z.number().int().min(1).max(999).default(7) }).prefault({}),
   freeShippingBar: z.object({ enabled: z.boolean().default(false) }).prefault({}),
-  eventPreset: z.enum(["none", "ramadan", "eid_fitr", "eid_adha", "national_day_sa", "founding_day_sa", "white_friday"]).default("none"),
+  eventPreset: z.enum(EVENT_PRESETS).default("none"),
   calendar: z.enum(["gregorian", "hijri", "both"]).default("gregorian"),
   trustBadges: z
     .object({
       enabled: z.boolean().default(true),
-      items: z.array(z.enum(["cod", "fast_shipping", "easy_replacement", "quality_checked"])).default(["cod"]), // other badges are merchant promises: opt-in only
+      items: z.array(z.enum(TRUST_BADGES)).default(["cod"]), // other badges are merchant promises: opt-in only
     })
     .prefault({}),
   recentOrderToast: z.object({ enabled: z.boolean().default(false) }).prefault({}),
-  exitIntent: z.object({ enabled: z.boolean().default(false), code: shortText(30).default(""), freeShipping: z.boolean().default(false) }).prefault({}),
-  orderBump: z.object({ enabled: z.boolean().default(false), label: shortText(80).default(""), price: z.number().nonnegative().default(0) }).prefault({}),
+  /** Shown once per visit when a shopper is about to leave. Applied on the server via `offer: "exit"`. */
+  exitIntent: z
+    .object({ enabled: z.boolean().default(false), discountPct: z.number().min(0).max(50).default(0), freeShipping: z.boolean().default(false) })
+    .prefault({}),
+  orderBump: z.object({ enabled: z.boolean().default(false), label: shortText(80).default(""), price: z.number().nonnegative().max(100_000).default(0) }).prefault({}),
   gift: z.object({ enabled: z.boolean().default(false) }).prefault({}),
   quantitySelector: z.object({ enabled: z.boolean().default(false), max: z.number().int().min(1).max(50).default(10) }).prefault({}),
-  postPurchase: z.object({ enabled: z.boolean().default(false), code: shortText(30).default("") }).prefault({}),
+  /** "Add one more at X% off" on the receipt, while the COD order is still unconfirmed. */
+  postPurchase: z.object({ enabled: z.boolean().default(false), discountPct: z.number().min(0).max(50).default(10) }).prefault({}),
 });
 
 export const Shipping = z.object({

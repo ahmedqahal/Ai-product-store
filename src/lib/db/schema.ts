@@ -51,6 +51,13 @@ export const orders = sqliteTable(
     subtotal: integer("subtotal").notNull(),
     discount: integer("discount").notNull(),
     shipping: integer("shipping").notNull(),
+    /** Phase 2: order-bump add-on (minor units), exit offer, gift, post-purchase upsell. */
+    bump: integer("bump").notNull().default(0),
+    bumpLabel: text("bump_label"),
+    offer: text("offer"),
+    isGift: integer("is_gift", { mode: "boolean" }).notNull().default(false),
+    giftNote: text("gift_note"),
+    upsellQty: integer("upsell_qty").notNull().default(0),
     total: integer("total").notNull(),
     flags: text("flags", { mode: "json" }).$type<OrderFlags>().notNull().default(sql`'[]'`),
     locale: text("locale").notNull(),

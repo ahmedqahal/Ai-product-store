@@ -2,7 +2,7 @@
 
 Turn one product photo, link or short description into a fast, mobile-first single-product store in **Arabic (RTL)** or **English (LTR)**, with cash-on-delivery checkout.
 
-> Status: **Phase 1** (foundation and core loop), **COD Shield**, **Ad-Hook & Listing Studio**, and **merchant sign-in**. See the plan for later phases: offers & COD tools (2), Moyasar/Tap/Stripe (3), media AI (4), growth & domains (5), Shopify/Salla/Zid (6), hardening (7).
+> Status: **Phase 1** (foundation and core loop), **COD Shield**, **Ad-Hook & Listing Studio**, **merchant sign-in**, and **Phase 2 offers & shipping**. Live payments and live OTP are on hold. See the plan for later phases: offers & COD tools (2), Moyasar/Tap/Stripe (3), media AI (4), growth & domains (5), Shopify/Salla/Zid (6), hardening (7).
 
 ## Quick start
 
@@ -36,6 +36,17 @@ APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/sto
 - Sign-in is rate limited (Better Auth's limiter: sign-in 10/min, sign-up 5/min, phone codes 3 per 10 min per IP).
 - Phone sign-in shows the code on screen only in demo mode. In production with the mock sender and no `AUTH_DEMO_CODES`, phone sign-in refuses to send and email sign-in still works.
 
+## Offers & shipping (Phase 2)
+
+Everything is off until the merchant turns it on in the editor's **Offers, Shipping & COD** tab. All prices are computed on the server by `computeTotals` (`src/lib/money.ts`); the storefront runs the same function, so the shopper sees what the server charges.
+
+- **Shipping:** default fee, "free above" threshold, optional city list with its own fees. With a city list, checkout shows a city picker (plus "other city" at the default fee). A free-shipping progress bar shows how much is left.
+- **Urgency, kept honest:** a countdown to a real end time that disappears when it passes and never restarts; Ramadan / Eid / National Day / Founding Day / White Friday labels; end date shown in Gregorian, Hijri (Umm al-Qura) or both; a low-stock note with the merchant's own count.
+- **Trust & proof:** trust badges (COD on by default, the rest are promises the merchant opts into); a recent-order pop-up that shows only real orders from the last 48 hours, city and time only, never names or phones (`GET /api/storefront/:slug/recent-orders`).
+- **Exit offer:** extra % off and/or free shipping, once per visit (pointer leaving the window on desktop; on phones after half the page and 20 seconds). Re-checked on the server (`offer: "exit"`).
+- **Checkout:** order bump (an add-on with its own price), quantity picker when bundles are off, gift option with a message, WhatsApp order button with the order pre-filled.
+- **Receipt upsell:** "add one more at X% off" for 15 minutes while the COD order is unconfirmed, once per order (`POST /api/orders/:id/upsell`); shipping is rechecked against the free threshold.
+
 ## COD Shield
 
 - **Risk score** (`src/lib/cod-shield/score.ts`): `scoreCodOrder()` returns `riskScore` 0–100, `riskLevel` (low < 30 ≤ medium < 60 ≤ high) and `flags`. Signals: fake-looking phones (repeated, sequential, low variety), foreign or mismatched country code, short address or no district, city outside the served list, suspicious name, repeat orders from the same phone in 24h, high order value. A verified OTP lowers the score. Every flag has an Arabic and English label.
@@ -56,7 +67,8 @@ No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=
 2. **COD Shield, OTP path**: in the editor open **Offers, Shipping & COD**, tick *Verify phone with a code before COD orders*, publish. On `/s/<slug>` order with a normal Saudi number (e.g. `0551234567`) and a full address. The sheet sends a code and shows it on screen (demo only); enter it to place the order. The order is `otp_verified`, low risk.
    **Risk path**: untick OTP, publish, and order with `0555555555` and address `x x`. It lands as **high / flagged** with "repeated digits" and "address too short".
 3. Open `/dashboard`: filter by risk, check the flags, then **Confirm**, **Hold** or **Cancel**.
-4. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
+4. **Offers**: in *Offers, Shipping & COD* set a shipping fee and "free above", add two cities, turn on the countdown (pick a time), low stock, the order bump, gift, WhatsApp and the receipt upsell, then publish. On the store, check the countdown and progress bar, order with the bump and a gift note, then tap the upsell on the receipt.
+5. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
 
 ## Design notes
 
@@ -73,7 +85,7 @@ No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=
 
 ```bash
 pnpm check     # typegen + tsc, eslint, RTL lint, unit tests
-pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→receipt, English product_only, duplicate submit, OTP order→dashboard confirm, risky order flagged, Studio apply, sign-in required, phone sign-in, merchant isolation
+pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→receipt, English product_only, duplicate submit, OTP order→dashboard confirm, risky order flagged, Studio apply, sign-in required, phone sign-in, merchant isolation, offers→checkout→receipt upsell, recent-order pop-up, order bump from the editor
 ```
 
 E2E uses the locally installed Chrome (`PW_CHANNEL=chrome`). Set `PW_CHANNEL=chromium` after `npx playwright install chromium` to use Playwright's own browser.

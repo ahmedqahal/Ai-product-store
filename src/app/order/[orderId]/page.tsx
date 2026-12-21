@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getDb } from "@/lib/db/client";
 import { getStore } from "@/lib/stores/repo";
-import { getOrder } from "@/lib/orders/service";
+import { getOrder, upsellAvailable, upsellOffer } from "@/lib/orders/service";
+import { Upsell } from "@/components/store/Upsell";
 import { dirOf, t } from "@/lib/i18n/dict";
 import { formatMoney } from "@/lib/money";
 import type { Currency } from "@/lib/blueprint/schema";
@@ -22,6 +23,9 @@ async function Receipt({ params }: { params: PageProps<"/order/[orderId]">["para
   const cur = order.currency as Currency;
   const fmt = (m: number) => formatMoney(m, cur, bp.locale);
   const tier = bp.bundles.tiers.find((x) => x.id === order.tierId);
+  const live = store.published;
+  const canUpsell = Boolean(live) && upsellAvailable(order, live!);
+  const up = live ? upsellOffer(live, order.unitPrice) : null;
 
   return (
     <main dir={dirOf(bp.locale)} lang={bp.locale} style={{ ["--brand" as string]: bp.theme.primary }} className="mx-auto flex min-h-dvh max-w-lg flex-col gap-6 px-4 py-10">
@@ -46,13 +50,29 @@ async function Receipt({ params }: { params: PageProps<"/order/[orderId]">["para
             <dd className="text-end text-green-700">-{fmt(order.discount)}</dd>
           </>
         )}
+        {order.bump > 0 && (
+          <>
+            <dt className="text-zinc-500">{d.store.addOn}: {order.bumpLabel}</dt>
+            <dd className="text-end">{fmt(order.bump)}</dd>
+          </>
+        )}
         <dt className="text-zinc-500">{d.store.shipping}</dt>
         <dd className="text-end">{order.shipping === 0 ? d.store.free : fmt(order.shipping)}</dd>
         <dt className="border-t border-zinc-200 pt-3 font-bold">{d.store.total}</dt>
-        <dd className="border-t border-zinc-200 pt-3 text-end font-bold">{fmt(order.total)}</dd>
+        <dd className="border-t border-zinc-200 pt-3 text-end font-bold" data-testid="receipt-total">{fmt(order.total)}</dd>
         <dt className="text-zinc-500">{d.order.shipTo}</dt>
         <dd className="text-end">{order.city}</dd>
+        {order.isGift && (
+          <>
+            <dt className="text-zinc-500">{d.order.gift}</dt>
+            <dd className="text-end">{order.giftNote || "✓"}</dd>
+          </>
+        )}
       </dl>
+
+      {(canUpsell || order.upsellQty > 0) && up && (
+        <Upsell orderId={order.id} locale={bp.locale} currency={cur} pct={up.pct} price={up.price} added={order.upsellQty > 0} />
+      )}
 
       <Link href={`/s/${store.slug}`} className="text-center font-semibold text-brand underline-offset-4 hover:underline">
         {d.order.backToStore}

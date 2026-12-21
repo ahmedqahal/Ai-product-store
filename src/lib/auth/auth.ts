@@ -42,6 +42,8 @@ function createAuth(db: Db) {
     database: drizzleAdapter(db, { provider: "sqlite", schema: { user, session, account, verification } }),
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
+    // Same client-IP rule as src/lib/guard/rate-limit.ts (header set by the hosting proxy).
+    advanced: { ipAddress: { ipAddressHeaders: ["x-real-ip", "x-forwarded-for"] } },
     rateLimit: {
       enabled: true,
       window: 60,

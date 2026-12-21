@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryRateLimitStore, rateLimit } from "@/lib/guard/rate-limit";
+import { MemoryRateLimitStore, clientIp, rateLimit } from "@/lib/guard/rate-limit";
 import { sniffImage } from "@/lib/media/uploads";
 import { assertPublicUrl } from "@/lib/media/import-url";
 
@@ -27,4 +27,13 @@ describe("URL import SSRF guard", () => {
       await expect(assertPublicUrl(u)).rejects.toThrow();
     },
   );
+});
+
+describe("clientIp", () => {
+  it("prefers the proxy's X-Real-IP, then the last X-Forwarded-For hop", () => {
+    expect(clientIp(new Headers({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "1.1.1.1, 203.0.113.9" }))).toBe("203.0.113.9");
+    // A forged first entry doesn't change the bucket.
+    expect(clientIp(new Headers({ "x-forwarded-for": "6.6.6.6, 198.51.100.4" }))).toBe("198.51.100.4");
+    expect(clientIp(new Headers())).toBe("local");
+  });
 });

@@ -6,7 +6,7 @@ import type { Db } from "@/lib/db/client";
 import { idempotencyKeys, orders, otpChallenges, stores, type OrderRow } from "@/lib/db/schema";
 import { CURRENCY_COUNTRY, scoreCodOrder } from "@/lib/cod-shield/score";
 import { findUsableChallenge } from "@/lib/cod-shield/otp";
-import { computeTotals } from "@/lib/money";
+import { computeTotals, findCityRule, toMinor } from "@/lib/money";
 import { getStoreBySlug } from "@/lib/stores/repo";
 import { normalizePhone } from "./phone";
 
@@ -19,6 +19,10 @@ export const CodOrderInput = z.object({
   variantId: z.string().max(40).nullish(),
   /** Required when the store has COD phone verification on. */
   otpChallengeId: z.string().max(40).nullish(),
+  /** Phase 2 choices. Amounts always come from the published blueprint. */
+  bump: z.boolean().optional(),
+  offer: z.enum(["exit"]).nullish(),
+  gift: z.object({ note: z.string().trim().max(200).default("") }).nullish(),
   customer: z.object({
     name: z.string().trim().min(2).max(80),
     phone: z.string().trim().min(6).max(24),
@@ -40,7 +44,7 @@ function hashRequest(input: CodOrderInput): string {
   const canonical = JSON.stringify([
     input.slug, input.tierId ?? null, input.qty ?? null, input.variantId ?? null,
     input.customer.name, input.customer.phone, input.customer.city, input.customer.address,
-    input.otpChallengeId ?? null,
+    input.otpChallengeId ?? null, input.bump ?? false, input.offer ?? null, input.gift?.note ?? null,
   ]);
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -84,7 +88,9 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
     otpVerified = true;
   }
 
-  const totals = computeTotals(bp, { tierId: input.tierId, qty: input.qty, city: input.customer.city });
+  if (input.offer === "exit" && !bp.offers.exitIntent.enabled) return { kind: "error", status: 422, code: "offer_unavailable" };
+  const totals = computeTotals(bp, { tierId: input.tierId, qty: input.qty, city: input.customer.city, bump: input.bump, offer: input.offer });
+  const isGift = Boolean(input.gift) && bp.offers.gift.enabled;
 
   const since = new Date(Date.now() - 24 * 60 * 60_000);
   const recent = db
@@ -133,6 +139,11 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
           subtotal: totals.subtotal,
           discount: totals.discount,
           shipping: totals.shipping,
+          bump: totals.bump,
+          bumpLabel: totals.bump > 0 ? bp.offers.orderBump.label : null,
+          offer: input.offer ?? null,
+          isGift,
+          giftNote: isGift ? input.gift?.note || null : null,
           total: totals.total,
           flags: risk.flags,
           riskScore: risk.riskScore,
@@ -204,4 +215,79 @@ export function listRecentOrders(db: Db, merchantId: string, limit = 200): Order
     .limit(limit)
     .all()
     .map((r) => r.o);
+}
+
+export const UPSELL_WINDOW_MS = 15 * 60_000;
+
+/**
+ * Post-purchase upsell on the receipt: add one more unit at the store's
+ * upsell discount. Only while the COD order is still pending, within 15
+ * minutes, once per order. Prices come from the published blueprint.
+ */
+export function addUpsell(
+  db: Db,
+  id: string,
+  now = new Date(),
+): OrderRow | { error: "not_found" | "not_available" | "already_added" | "expired" } {
+  const order = getOrder(db, id);
+  if (!order) return { error: "not_found" };
+  const store = db.select().from(stores).where(eq(stores.id, order.storeId)).get();
+  const bp = store?.published;
+  if (!bp || !bp.offers.postPurchase.enabled || order.status !== "pending_confirmation") return { error: "not_available" };
+  if (order.upsellQty > 0) return { error: "already_added" };
+  if (!upsellAvailable(order, bp, now)) return { error: "expired" };
+
+  const offer = upsellOffer(bp, order.unitPrice);
+  const subtotal = order.subtotal + order.unitPrice;
+  const discount = order.discount + (order.unitPrice - offer.price);
+  // The extra unit may cross the free-shipping threshold for this city.
+  const freeAbove = findCityRule(bp, order.city)?.freeAbove ?? bp.shipping.freeAbove;
+  const goods = subtotal - discount + order.bump;
+  const shipping = freeAbove !== undefined && freeAbove > 0 && goods >= toMinor(freeAbove, bp.product.currency) ? 0 : order.shipping;
+  return db
+    .update(orders)
+    .set({
+      upsellQty: 1,
+      qty: order.qty + 1,
+      subtotal,
+      discount,
+      shipping,
+      total: goods + shipping,
+      updatedAt: now,
+    })
+    .where(and(eq(orders.id, id), eq(orders.upsellQty, 0)))
+    .returning()
+    .get() ?? { error: "already_added" };
+}
+
+/** Whether the receipt should offer the upsell right now. Same rules as addUpsell. */
+export function upsellAvailable(order: OrderRow, bp: { offers: { postPurchase: { enabled: boolean } } }, now = new Date()): boolean {
+  return (
+    bp.offers.postPurchase.enabled &&
+    order.status === "pending_confirmation" &&
+    order.upsellQty === 0 &&
+    now.getTime() - order.createdAt.getTime() <= UPSELL_WINDOW_MS
+  );
+}
+
+/** Price (minor units) of one extra unit on the receipt. */
+export function upsellOffer(bp: { offers: { postPurchase: { discountPct: number } } }, unitPrice: number) {
+  const pct = bp.offers.postPurchase.discountPct;
+  return { pct, price: unitPrice - Math.round((unitPrice * pct) / 100) };
+}
+
+/**
+ * Real recent orders for the storefront toast: city and age only, never
+ * names or phones. Empty when the toast is off or there are none.
+ */
+export function recentOrdersForToast(db: Db, storeId: string, now = new Date()): { city: string; minutesAgo: number }[] {
+  const since = new Date(now.getTime() - 48 * 60 * 60_000);
+  return db
+    .select({ city: orders.city, createdAt: orders.createdAt })
+    .from(orders)
+    .where(and(eq(orders.storeId, storeId), gte(orders.createdAt, since), ne(orders.status, "cancelled")))
+    .orderBy(desc(orders.createdAt))
+    .limit(5)
+    .all()
+    .map((o) => ({ city: o.city, minutesAgo: Math.max(1, Math.round((now.getTime() - o.createdAt.getTime()) / 60_000)) }));
 }
