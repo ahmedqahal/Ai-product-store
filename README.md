@@ -47,6 +47,16 @@ Everything is off until the merchant turns it on in the editor's **Offers, Shipp
 - **Checkout:** order bump (an add-on with its own price), quantity picker when bundles are off, gift option with a message, WhatsApp order button with the order pre-filled.
 - **Receipt upsell:** "add one more at X% off" for 15 minutes while the COD order is unconfirmed, once per order (`POST /api/orders/:id/upsell`); shipping is rechecked against the free threshold.
 
+## Media (Phase 4)
+
+- **Photo enhancer** (`src/lib/media/enhance.ts`): real local image processing with `sharp`, no AI and no network. It fixes orientation, applies a capped contrast stretch (same gain on every channel, so product colours keep their hue), lifts dark exposure, adds a little saturation, sharpens, and upscales small photos (up to 2x, long side 1600 px). It always writes a new file; the original is kept. `IMAGE_PROVIDER` is a slot for an AI enhancer (`TODO`), with `local` as the fallback.
+- **Original vs enhanced**: in the editor's photo list, a drag slider compares both, and a tick box picks which one the store shows. The `/create` "AI-enhance photos" toggle enhances every uploaded photo when the store is made.
+- **Studio scenes** (`src/lib/media/scenes.ts`): puts the product on a white, grey, warm-sand or brand-colour backdrop with a soft floor shadow. When the photo has a plain, even background, the product is cut out (flood fill from the edges) and cropped to its outline; busy photos are shown as a rounded card instead of being cut badly. The scene is added to the gallery as a new photo. This is a local composite, not an AI-generated scene (`TODO` slot for one).
+- **Before/after slider**: in the editor, set the comparison to *Before / after photos*, upload two photos, and turn on the Comparison section. The storefront shows a drag slider (keyboard arrows work; "before" sits on the reading-start side in both languages).
+- **Brand kit** (`/brand`, `src/lib/brand/`): one per merchant with logo, colours, corner style and saved text blocks (announcement, delivery promise, guarantee, WhatsApp number, standard FAQs). Apply it from the editor, or save a store's look as the kit. New stores start from it unless turned off. Empty blocks never overwrite a store's text, and kit FAQs are added after the store's own without duplicates.
+- **Imported images** from a product link are now copied into our storage (same SSRF guards as the page import); if that fails the link is kept.
+- APIs: `POST /api/stores/:id/media` (`{action:"enhance"|"scene"}`; only photos already in that merchant's store; 60 jobs per hour per merchant), `GET`/`PUT /api/brand-kit`.
+
 ## COD Shield
 
 - **Risk score** (`src/lib/cod-shield/score.ts`): `scoreCodOrder()` returns `riskScore` 0–100, `riskLevel` (low < 30 ≤ medium < 60 ≤ high) and `flags`. Signals: fake-looking phones (repeated, sequential, low variety), foreign or mismatched country code, short address or no district, city outside the served list, suspicious name, repeat orders from the same phone in 24h, high order value. A verified OTP lowers the score. Every flag has an Arabic and English label.
@@ -68,7 +78,8 @@ No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=
    **Risk path**: untick OTP, publish, and order with `0555555555` and address `x x`. It lands as **high / flagged** with "repeated digits" and "address too short".
 3. Open `/dashboard`: filter by risk, check the flags, then **Confirm**, **Hold** or **Cancel**.
 4. **Offers**: in *Offers, Shipping & COD* set a shipping fee and "free above", add two cities, turn on the countdown (pick a time), low stock, the order bump, gift, WhatsApp and the receipt upsell, then publish. On the store, check the countdown and progress bar, order with the bump and a gift note, then tap the upsell on the receipt.
-5. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
+5. **Media**: in the editor's Content & Layout tab, press **Enhance** on a photo and drag the slider to compare; pick a scene and press **Create scene**. Open **Brand kit** from the dashboard, add a logo and a delivery line, save, then press **Apply my brand kit** in the editor.
+6. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
 
 ## Design notes
 
@@ -95,4 +106,3 @@ E2E uses the locally installed Chrome (`PW_CHANNEL=chrome`). Set `PW_CHANNEL=chr
 - No password reset or email verification yet (phone sign-in needs neither). No team members per store.
 - SQLite + local disk uploads: fine for one server. Move to Postgres + object storage before scaling out.
 - Slugs from Arabic names fall back to `store-xxxxx`; custom slugs/domains arrive in Phase 5.
-- Images imported from a product URL are hot-linked; Phase 4 copies them locally.

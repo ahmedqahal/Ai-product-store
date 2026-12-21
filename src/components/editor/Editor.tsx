@@ -7,7 +7,9 @@ import { switchLayout } from "@/lib/blueprint/build";
 import { CURRENCIES, type Currency, type Sections, type StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
 import type { StudioResult } from "@/lib/studio/schema";
+import { BrandKitBar } from "./BrandKitBar";
 import { OffersPanel } from "./OffersPanel";
+import { PhotosPanel } from "./PhotosPanel";
 import { StudioPanel } from "./StudioPanel";
 
 type SaveState = "saved" | "saving" | "unsaved" | "error";
@@ -32,6 +34,7 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
   const [open, setOpen] = useState<"content" | "offers" | "growth" | null>("content");
   const [saveError, setSaveError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inflight = useRef<Promise<void> | null>(null);
   const latest = useRef(bp);
   const ui = bp.locale; // editor UI follows the store language
   const d = t(ui).editor;
@@ -62,7 +65,10 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
       });
       setSave("unsaved");
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(persist, 600);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        inflight.current = persist();
+      }, 600);
     },
     [persist],
   );
@@ -71,11 +77,18 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
-  async function publish() {
+  /** Save pending edits now (e.g. before the server processes a just-added photo). */
+  const flush = useCallback(async () => {
     if (timer.current) {
       clearTimeout(timer.current);
-      await persist();
+      timer.current = null;
+      inflight.current = persist();
     }
+    await inflight.current;
+  }, [persist]);
+
+  async function publish() {
+    await flush();
     setPublishing(true);
     const res = await fetch(`/api/stores/${storeId}/publish`, { method: "POST" }).catch(() => null);
     setPublishing(false);
@@ -151,6 +164,8 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
             </button>
 
             <StudioPanel key={bp.locale} storeId={storeId} bp={bp} initial={initialStudio} apply={update} />
+
+            <PhotosPanel storeId={storeId} bp={bp} update={update} flush={flush} />
 
             <Field label={d.productName}><Text value={bp.product.name} onChange={(v) => setProduct({ name: v })} max={120} /></Field>
             <div className="grid grid-cols-3 gap-2">
@@ -255,6 +270,8 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
                 </>
               )}
             />
+
+            <BrandKitBar bp={bp} update={update} />
 
             <Field label={d.theme}>
               <div className="flex gap-4 text-sm">

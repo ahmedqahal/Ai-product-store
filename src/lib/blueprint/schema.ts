@@ -135,6 +135,8 @@ export const Theme = z.object({
   primary: hexColor.default("#0F766E"),
   accent: hexColor.default("#F59E0B"),
   radius: z.enum(["none", "md", "xl"]).default("xl"),
+  /** Phase 4: logo from the brand kit, shown at the top of the store. */
+  logoUrl: z.string().max(2048).optional(),
 });
 
 export const ShippingCityRule = z.object({
