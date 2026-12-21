@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { StoreView } from "@/components/store/StoreView";
+import { StorefrontFor } from "@/lib/growth/render";
 import { getDb } from "@/lib/db/client";
 import { getStoreBySlug } from "@/lib/stores/repo";
 
@@ -24,7 +24,7 @@ async function Storefront({ params }: { params: PageProps<"/s/[slug]">["params"]
   const { slug } = await params;
   const store = getStoreBySlug(getDb(), slug);
   if (!store?.published) notFound();
-  return <StoreView bp={store.published} slug={store.slug} mode="live" />;
+  return <StorefrontFor db={getDb()} base={store} />;
 }
 
 export default function StorePage({ params }: PageProps<"/s/[slug]">) {

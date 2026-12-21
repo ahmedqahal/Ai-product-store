@@ -23,8 +23,11 @@ export const stores = sqliteTable(
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
+    /** Phase 5: <subdomain>.<STORE_ROOT_DOMAIN>, and the HMAC secret for outbound webhooks. */
+    subdomain: text("subdomain"),
+    webhookSecret: text("webhook_secret"),
   },
-  (t) => [uniqueIndex("stores_slug_uq").on(t.slug), index("stores_merchant_idx").on(t.merchantId)],
+  (t) => [uniqueIndex("stores_slug_uq").on(t.slug), index("stores_merchant_idx").on(t.merchantId), uniqueIndex("stores_subdomain_uq").on(t.subdomain)],
 );
 
 export type OrderFlags = string[];
@@ -62,6 +65,12 @@ export const orders = sqliteTable(
     total: integer("total").notNull(),
     flags: text("flags", { mode: "json" }).$type<OrderFlags>().notNull().default(sql`'[]'`),
     locale: text("locale").notNull(),
+    /** Phase 5 attribution: anonymous visitor id, A/B test and arm, ad source. No personal data. */
+    visitorId: text("visitor_id"),
+    abTestId: text("ab_test_id"),
+    abArm: text("ab_arm", { enum: ["a", "b"] }),
+    utmSource: text("utm_source"),
+    utmCampaign: text("utm_campaign"),
     /** COD Shield */
     riskScore: integer("risk_score").notNull().default(0),
     riskLevel: text("risk_level", { enum: ["low", "medium", "high"] }).notNull().default("low"),
@@ -180,3 +189,68 @@ export const brandKits = sqliteTable("brand_kits", {
   kit: text("kit", { mode: "json" }).$type<BrandKit>().notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`),
 });
+
+// ── Phase 5: growth ─────────────────────────────────────────────────────────
+
+export const FUNNEL_STEPS = ["view", "cta", "checkout"] as const;
+export type FunnelStep = (typeof FUNNEL_STEPS)[number];
+
+/**
+ * Storefront funnel events, one row per visitor, step and day (deduped by the
+ * unique index). The visitor id is a random cookie value, not personal data.
+ * Orders are counted from the orders table, so they can't be faked here.
+ */
+export const events = sqliteTable(
+  "events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    storeId: text("store_id").notNull().references(() => stores.id),
+    type: text("type", { enum: FUNNEL_STEPS }).notNull(),
+    visitorId: text("visitor_id").notNull(),
+    day: text("day").notNull(), // YYYY-MM-DD (UTC)
+    abTestId: text("ab_test_id"),
+    abArm: text("ab_arm", { enum: ["a", "b"] }),
+    utmSource: text("utm_source"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("events_dedupe_uq").on(t.storeId, t.visitorId, t.type, t.day), index("events_store_idx").on(t.storeId, t.createdAt), index("events_ab_idx").on(t.abTestId, t.createdAt)],
+);
+
+/** Signed outbound webhook deliveries, retried with backoff. */
+export const webhookDeliveries = sqliteTable(
+  "webhook_deliveries",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id").notNull().references(() => stores.id),
+    event: text("event").notNull(),
+    url: text("url").notNull(),
+    payload: text("payload").notNull(),
+    status: text("status", { enum: ["pending", "delivered", "failed"] }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at", { mode: "timestamp_ms" }),
+    responseStatus: integer("response_status"),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`0`).$defaultFn(() => new Date()),
+  },
+  (t) => [index("webhook_store_idx").on(t.storeId, t.createdAt), index("webhook_due_idx").on(t.status, t.nextAttemptAt)],
+);
+
+/** Custom domains. Only verified ones (DNS TXT token) are served. */
+export const domains = sqliteTable(
+  "domains",
+  {
+    domain: text("domain").primaryKey(), // lower-case host, no port
+    storeId: text("store_id").notNull().references(() => stores.id),
+    token: text("token").notNull(),
+    verifiedAt: integer("verified_at", { mode: "timestamp_ms" }),
+    lastCheckAt: integer("last_check_at", { mode: "timestamp_ms" }),
+    lastCheckError: text("last_check_error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("domains_store_idx").on(t.storeId)],
+);
+
+export type EventRow = typeof events.$inferSelect;
+export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
+export type DomainRow = typeof domains.$inferSelect;

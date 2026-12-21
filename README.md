@@ -57,6 +57,21 @@ Everything is off until the merchant turns it on in the editor's **Offers, Shipp
 - **Imported images** from a product link are now copied into our storage (same SSRF guards as the page import); if that fails the link is kept.
 - APIs: `POST /api/stores/:id/media` (`{action:"enhance"|"scene"}`; only photos already in that merchant's store; 60 jobs per hour per merchant), `GET`/`PUT /api/brand-kit`.
 
+## Growth, pixels & domain (Phase 5)
+
+All in the editor's **Growth, Pixels & Domain** tab (`src/components/editor/GrowthPanel.tsx`, `GET/POST /api/stores/:id/growth`).
+
+- **Funnel** (`src/lib/growth/funnel.ts`): unique visitors per step, counted once per visitor per day: viewed, opened checkout, pressed place order, ordered. Orders and revenue come from the orders table (cancelled and returned excluded), so they match the dashboard. Shows the last 7, 30 or 90 days and the top `utm_source` values. Visitors get an anonymous random id in an `op_vid` cookie (httpOnly, one year). No names or phones are stored in events. Beacon: `POST /api/storefront/:slug/events` (rate limited, re-validated on the server).
+- **Ad pixels**: Meta, TikTok, Snap and GA4 IDs, each checked against the platform's ID format. An empty ID isn't loaded. Live store only, never in the editor preview. Events: view, start checkout, add payment info, and purchase on the receipt (once per order, with value, currency and order id). The loaders follow each platform's base snippet. **Check them with each platform's own pixel helper or test-events tool before spending on ads.**
+- **A/B test**: **Make a copy to test** clones the store. Edit and publish the copy, pick it as version B, set the split, and turn the test on. Visitors to A's link are split by a stable hash of their visitor id, so each visitor always sees the same version. Orders are attributed to the arm the visitor saw, and the server re-derives the arm, so a client can't fake it. Results show order rate per version, the relative change and a two-proportion z-test p-value. Nothing is called a winner before 100 visitors per version and p < 0.05. Only a published store of the same merchant can be version B.
+- **Export**: `GET /api/export/orders?format=csv|xlsx[&storeId=]` covers the merchant's own orders (latest 10,000). The CSV has a UTF-8 BOM so Arabic opens correctly in Excel. Cells that start with `= + - @` are prefixed with `'` so a customer can't plant a spreadsheet formula. The XLSX is written directly and never contains formulas. There are links in the dashboard and the Growth tab.
+- **Signed webhooks** (`src/lib/growth/webhooks.ts`): `order.created` and `order.updated` (triage and upsell), plus a **Send test** ping. Headers: `x-op-webhook-id`, `x-op-webhook-event`, `x-op-webhook-timestamp`, and `x-op-webhook-signature: v1=hex(HMAC-SHA256(secret, "<timestamp>.<body>"))`. Receivers should compare in constant time and reject timestamps older than 5 minutes. The URL must be https and public; the SSRF guard runs on every attempt and redirects are not followed. Retries back off at 1m, 5m, 30m, 2h and 6h, then the delivery is marked failed. The secret can be shown or rotated in the tab. Retries run on an in-process timer, which is fine for one instance; use a queue when scaling out.
+- **Store addresses**: `/s/<slug>` always works.
+  - **Subdomain**: `<name>.<STORE_ROOT_DOMAIN>`. It needs `STORE_ROOT_DOMAIN`, plus a wildcard DNS record and a wildcard certificate on the host.
+  - **Custom domain**: the merchant adds a `CNAME` to `CUSTOM_DOMAIN_TARGET` (or the app host) and a `TXT` record `_oneproduct-verify.<domain>` with the shown token, then presses **Check DNS**. Only verified domains are served. The proxy rewrites `/` on a store host to `/d/<host>`.
+  - The app hosts come from `APP_HOSTS` and `BETTER_AUTH_URL`. If neither is set, no host is treated as a store domain.
+  - HTTPS for each custom domain must be added on the hosting platform (e.g. Railway → Settings → Domains).
+
 ## COD Shield
 
 - **Risk score** (`src/lib/cod-shield/score.ts`): `scoreCodOrder()` returns `riskScore` 0–100, `riskLevel` (low < 30 ≤ medium < 60 ≤ high) and `flags`. Signals: fake-looking phones (repeated, sequential, low variety), foreign or mismatched country code, short address or no district, city outside the served list, suspicious name, repeat orders from the same phone in 24h, high order value. A verified OTP lowers the score. Every flag has an Arabic and English label.
@@ -79,7 +94,8 @@ No keys needed (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`, `COD_OTP_PROVIDER=
 3. Open `/dashboard`: filter by risk, check the flags, then **Confirm**, **Hold** or **Cancel**.
 4. **Offers**: in *Offers, Shipping & COD* set a shipping fee and "free above", add two cities, turn on the countdown (pick a time), low stock, the order bump, gift, WhatsApp and the receipt upsell, then publish. On the store, check the countdown and progress bar, order with the bump and a gift note, then tap the upsell on the receipt.
 5. **Media**: in the editor's Content & Layout tab, press **Enhance** on a photo and drag the slider to compare; pick a scene and press **Create scene**. Open **Brand kit** from the dashboard, add a logo and a delivery line, save, then press **Apply my brand kit** in the editor.
-6. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
+6. **Growth**: open your live store in a private window with `?utm_source=tiktok`, place an order, then open the editor's Growth tab and see the funnel. **Make a copy to test**, change the copy's headline, publish it, pick it as version B and turn the test on. Download the CSV.
+7. **Studio**: in the editor's Content & Layout tab, pick a tone, press **Generate hooks & scripts**, then **Use as headline** on a hook and **Apply FAQs to store**; the preview updates. Copy buttons put text on the clipboard.
 
 ## Design notes
 
@@ -102,6 +118,8 @@ pnpm build && pnpm e2e   # Playwright: Arabic create→publish→COD order→rec
 E2E uses the locally installed Chrome (`PW_CHANNEL=chrome`). Set `PW_CHANNEL=chromium` after `npx playwright install chromium` to use Playwright's own browser.
 
 ## Known gaps (by design for Phase 1)
+
+- No cookie-consent banner yet. If you turn on ad pixels, tell shoppers in your privacy notice (Saudi PDPL); a consent switch is planned for the hardening phase.
 
 - No password reset or email verification yet (phone sign-in needs neither). No team members per store.
 - SQLite + local disk uploads: fine for one server. Move to Postgres + object storage before scaling out.

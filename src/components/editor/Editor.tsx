@@ -8,6 +8,7 @@ import { CURRENCIES, type Currency, type Sections, type StoreBlueprint } from "@
 import { dirOf, t } from "@/lib/i18n/dict";
 import type { StudioResult } from "@/lib/studio/schema";
 import { BrandKitBar } from "./BrandKitBar";
+import { GrowthPanel } from "./GrowthPanel";
 import { OffersPanel } from "./OffersPanel";
 import { PhotosPanel } from "./PhotosPanel";
 import { StudioPanel } from "./StudioPanel";
@@ -309,7 +310,7 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
             <OffersPanel bp={bp} update={update} />
           </Panel>
           <Panel title={d.tabGrowth} open={open === "growth"} onToggle={() => setOpen(open === "growth" ? null : "growth")}>
-            <Upcoming phase={5} items={d.growthPreview} note={d.comingPhase(5)} />
+            <GrowthPanel storeId={storeId} bp={bp} update={update} flush={flush} />
           </Panel>
         </aside>
 
@@ -422,21 +423,5 @@ function ListEditor<T>({
         )}
       </div>
     </Field>
-  );
-}
-
-function Upcoming({ items, note }: { phase: number; items: string[]; note: string }) {
-  return (
-    <div className="flex flex-col gap-2 text-sm text-zinc-500">
-      <p>{note}</p>
-      <ul className="flex flex-col gap-1">
-        {items.map((it) => (
-          <li key={it} className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-zinc-300" />
-            {it}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

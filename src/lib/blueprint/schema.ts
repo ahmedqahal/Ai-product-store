@@ -191,17 +191,41 @@ export const Checkout = z.object({
   whatsapp: z.object({ enabled: z.boolean().default(false), number: shortText(20).default("") }).prefault({}),
 });
 
+/**
+ * Ad pixel IDs, checked against each platform's ID format so a typo can't
+ * inject anything into the page. Empty = that pixel isn't loaded (no-op).
+ */
+export const PIXEL_FORMATS = {
+  meta: /^\d{10,20}$/,
+  tiktok: /^[A-Z0-9]{15,25}$/,
+  snap: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  ga4: /^G-[A-Z0-9]{4,15}$/,
+} as const;
+const pixelId = (re: RegExp) => z.union([z.literal(""), z.string().trim().regex(re)]).optional();
+
 /** Phase 5 options. */
 export const Growth = z.object({
   pixels: z
     .object({
-      meta: shortText(40).optional(),
-      tiktok: shortText(40).optional(),
-      snap: shortText(60).optional(),
-      ga4: shortText(30).optional(),
+      meta: pixelId(PIXEL_FORMATS.meta),
+      tiktok: pixelId(PIXEL_FORMATS.tiktok),
+      snap: pixelId(PIXEL_FORMATS.snap),
+      ga4: pixelId(PIXEL_FORMATS.ga4),
     })
     .prefault({}),
-  outboundWebhookUrl: z.string().url().max(2048).optional(),
+  outboundWebhookUrl: z.union([z.literal(""), z.string().url().max(2048).regex(/^https:\/\//, "https only")]).optional(),
+  /**
+   * A/B split: this store's link shows `variantStoreId` (another published
+   * store of the same merchant, usually a clone) to `splitPct`% of visitors.
+   */
+  abTest: z
+    .object({
+      enabled: z.boolean().default(false),
+      variantStoreId: z.string().max(40).optional(),
+      splitPct: z.number().int().min(5).max(95).default(50),
+      startedAt: z.string().optional(),
+    })
+    .prefault({}),
 });
 
 export const StoreBlueprint = z.object({
