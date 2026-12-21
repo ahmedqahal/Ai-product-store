@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import type { StudioResult } from "@/lib/studio/schema";
+import type { BrandKit } from "@/lib/brand/schema";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`);
@@ -172,3 +173,10 @@ export const verification = sqliteTable(
 );
 
 export type UserRow = typeof user.$inferSelect;
+
+/** Phase 4: one brand kit per merchant (logo, colours, saved text blocks). */
+export const brandKits = sqliteTable("brand_kits", {
+  merchantId: text("merchant_id").primaryKey(),
+  kit: text("kit", { mode: "json" }).$type<BrandKit>().notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`),
+});

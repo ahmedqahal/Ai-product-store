@@ -30,7 +30,7 @@ type OrderItem = {
 
 const L = {
   en: {
-    title: "Dashboard", stores: "Stores", orders: "COD orders", create: "+ New store", edit: "Edit", view: "View", draft: "Draft",
+    title: "Dashboard", stores: "Stores", orders: "COD orders", create: "+ New store", brand: "Brand kit", edit: "Edit", view: "View", draft: "Draft",
     all: "All", high: "High risk", medium: "Medium", low: "Low", needsAction: "Needs action",
     risk: "Risk", customer: "Customer", total: "Total", confirmation: "Confirmation", status: "Status", actions: "Actions",
     signOut: "Sign out", confirm: "Mark confirmed", hold: "Flag / hold", cancel: "Cancel", none: "No orders yet.",
@@ -39,7 +39,7 @@ const L = {
     lv: { low: "Low", medium: "Medium", high: "High" },
   },
   ar: {
-    title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", edit: "تعديل", view: "عرض", draft: "مسودة",
+    title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", brand: "هوية العلامة", edit: "تعديل", view: "عرض", draft: "مسودة",
     all: "الكل", high: "خطورة عالية", medium: "متوسطة", low: "منخفضة", needsAction: "تحتاج إجراء",
     risk: "الخطورة", customer: "العميل", total: "الإجمالي", confirmation: "التأكيد", status: "الحالة", actions: "إجراءات",
     signOut: "تسجيل الخروج", confirm: "تأكيد الطلب", hold: "تعليق / تمييز", cancel: "إلغاء", none: "لا توجد طلبات بعد.",
@@ -113,6 +113,7 @@ export function Dashboard({
           <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm">
             {lang === "ar" ? "English" : "العربية"}
           </button>
+          <Link href="/brand" className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm" data-testid="brand-link">{d.brand}</Link>
           <Link href="/create" className="rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white">{d.create}</Link>
         </div>
       </header>

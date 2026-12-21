@@ -5,8 +5,12 @@ import type { CopyRequest, GenerateInput } from "@/lib/ai/types";
 import { CURRENCIES, type Currency } from "@/lib/blueprint/schema";
 import { buildBlueprint, repairCopy } from "@/lib/blueprint/build";
 import type { Db } from "@/lib/db/client";
-import { importFromUrl } from "@/lib/media/import-url";
-import { imagesForAi } from "@/lib/media/uploads";
+import { fetchImage, importFromUrl } from "@/lib/media/import-url";
+import { imagesForAi, MAX_UPLOAD_BYTES, saveImage } from "@/lib/media/uploads";
+import { enhanceStoredImage } from "@/lib/media/service";
+import { getBrandKit } from "@/lib/brand/repo";
+import { applyBrandKit } from "@/lib/brand/schema";
+import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { createStore } from "./repo";
 
 export type GenerateOutcome = {
@@ -37,7 +41,7 @@ export async function generateStore(db: Db, input: GenerateInput, merchantId: st
       if (cur && (CURRENCIES as readonly string[]).includes(cur) && working.product.price === imported.price) {
         working.product.currency = cur as Currency;
       }
-      if (imageUrls.length === 0 && imported.image) imageUrls.push(imported.image);
+      if (imageUrls.length === 0 && imported.image) imageUrls.push(await copyImportedImage(imported.image));
     } catch (e) {
       importError = e instanceof Error ? e.message : "import_failed";
     }
@@ -57,9 +61,41 @@ export async function generateStore(db: Db, input: GenerateInput, merchantId: st
   }
 
   const { copy, status } = repairCopy(raw, req);
-  const blueprint = buildBlueprint(working, copy, imageUrls);
+  let blueprint = buildBlueprint(working, copy, imageUrls);
+  const kit = getBrandKit(db, merchantId);
+  if (kit?.applyToNewStores) blueprint = applyBrandKit(blueprint, kit);
+  if (input.enhancePhotos) blueprint = await enhanceAll(blueprint);
   const store = createStore(db, blueprint, { aiProvider: provider.name, aiStatus: status, merchantId });
   return { storeId: store.id, provider: provider.name, aiStatus: status, importError };
+}
+
+/**
+ * Copy an imported product image into our own storage, so the store doesn't
+ * hot-link another site and the photo tools can work on it. If the copy fails
+ * (not an image, too big, blocked host) the original link is kept.
+ */
+async function copyImportedImage(url: string): Promise<string> {
+  try {
+    const saved = await saveImage(await fetchImage(url, MAX_UPLOAD_BYTES), MAX_UPLOAD_BYTES);
+    return "url" in saved ? saved.url : url;
+  } catch (e) {
+    console.warn("[import] image not copied, keeping link:", e instanceof Error ? e.message : e);
+    return url;
+  }
+}
+
+/**
+ * The /create "AI-enhance photos" toggle: enhance each uploaded photo and show
+ * the enhanced copy. A photo that fails keeps its original; the store is still made.
+ */
+async function enhanceAll(bp: StoreBlueprint): Promise<StoreBlueprint> {
+  const images = await Promise.all(
+    bp.product.images.map(async (img) => {
+      const out = await enhanceStoredImage(img.url);
+      return "url" in out ? { ...img, enhancedUrl: out.url, useEnhanced: true } : img;
+    }),
+  );
+  return { ...bp, product: { ...bp.product, images } };
 }
 
 /**

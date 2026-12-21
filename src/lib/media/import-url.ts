@@ -40,17 +40,18 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
 
 const MAX_BYTES = 1_500_000;
 
-async function fetchHtml(raw: string, hops = 0): Promise<{ html: string; url: URL }> {
+/** GET a public URL with the SSRF guards above, re-checked on every redirect. */
+async function fetchCapped(raw: string, accept: string, maxBytes: number, truncate: boolean, hops = 0): Promise<{ body: Buffer; url: URL }> {
   const url = await assertPublicUrl(raw);
   const res = await fetch(url, {
     redirect: "manual",
     signal: AbortSignal.timeout(8000),
-    headers: { "user-agent": "OneProductStoreBuilder/1.0 (+product import)", accept: "text/html" },
+    headers: { "user-agent": "OneProductStoreBuilder/1.0 (+product import)", accept },
   });
   if (res.status >= 300 && res.status < 400) {
     const loc = res.headers.get("location");
     if (!loc || hops >= 3) throw new Error("too_many_redirects");
-    return fetchHtml(new URL(loc, url).toString(), hops + 1);
+    return fetchCapped(new URL(loc, url).toString(), accept, maxBytes, truncate, hops + 1);
   }
   if (!res.ok || !res.body) throw new Error(`http_${res.status}`);
   const reader = res.body.getReader();
@@ -60,13 +61,24 @@ async function fetchHtml(raw: string, hops = 0): Promise<{ html: string; url: UR
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel();
+      if (!truncate) throw new Error("too_large");
       break;
     }
     chunks.push(value);
   }
-  return { html: new TextDecoder().decode(Buffer.concat(chunks)), url };
+  return { body: Buffer.concat(chunks), url };
+}
+
+async function fetchHtml(raw: string): Promise<{ html: string; url: URL }> {
+  const { body, url } = await fetchCapped(raw, "text/html", MAX_BYTES, true);
+  return { html: new TextDecoder().decode(body), url };
+}
+
+/** Download a product image (the caller checks it really is an image). */
+export async function fetchImage(raw: string, maxBytes: number): Promise<Buffer> {
+  return (await fetchCapped(raw, "image/avif,image/webp,image/jpeg,image/png,*/*;q=0.5", maxBytes, false)).body;
 }
 
 const decode = (s: string) =>

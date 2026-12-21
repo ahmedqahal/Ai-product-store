@@ -37,7 +37,7 @@ export const LIMITS = {
   studio: { limit: 10, windowMs: 60_000 },
   upload: { limit: 20, windowMs: 60_000 },
   otp: { limit: 3, windowMs: 10 * 60_000 }, // Phase 2
-  enhance: { limit: 10, windowMs: 60 * 60_000 }, // Phase 4
+  enhance: { limit: 60, windowMs: 60 * 60_000 }, // Phase 4: photo enhance + studio scenes, per merchant
 } satisfies Record<string, LimitRule>;
 
 const g = globalThis as unknown as { __rl?: RateLimitStore };

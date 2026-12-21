@@ -4,6 +4,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
 import { computeTotals, formatAmount, formatMoney } from "@/lib/money";
+import { BeforeAfter } from "@/components/media/BeforeAfter";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { Icon } from "./icons";
 import { Countdown, ExitOffer, FreeShippingBar, LowStock, RecentOrderToast, WhatsAppButton } from "./offers";
@@ -37,6 +38,9 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
   const cta = bp.copy.ctaLabel || (bp.layoutMode === "product_only" ? d.store.buyNow : d.store.orderNow);
   const images = bp.product.images;
   const current = images[Math.min(imgIdx, images.length - 1)];
+  const shown = (img: (typeof images)[number]) => (img.useEnhanced && img.enhancedUrl ? img.enhancedUrl : img.url);
+  const cmp = bp.comparison;
+  const beforeAfter = cmp.mode === "before_after" && cmp.beforeImage && cmp.afterImage;
   const style = { "--brand": bp.theme.primary, "--accent": bp.theme.accent } as CSSProperties;
 
   const openCheckout = () => setCheckoutOpen(true);
@@ -47,13 +51,20 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
         <div className="bg-brand px-4 py-2 text-center text-sm font-medium text-white">{bp.copy.announcement}</div>
       )}
 
+      {bp.theme.logoUrl && (
+        <header className="flex justify-center px-4 pt-4" data-testid="store-logo">
+          {/* eslint-disable-next-line @next/next/no-img-element -- our own /media files */}
+          <img src={bp.theme.logoUrl} alt={bp.product.name} className="h-10 w-auto max-w-48 object-contain" />
+        </header>
+      )}
+
       {/* Hero: gallery + buy box */}
       <section className="mx-auto grid max-w-6xl gap-6 px-4 pb-8 pt-4 @3xl:grid-cols-2 @3xl:gap-10 @3xl:pt-10">
         <div>
           <div className={`aspect-square overflow-hidden bg-zinc-100 ${r}`}>
             {current ? (
               // eslint-disable-next-line @next/next/no-img-element -- merchant images can be any host
-              <img src={current.useEnhanced && current.enhancedUrl ? current.enhancedUrl : current.url} alt={current.alt || bp.product.name} className="h-full w-full object-cover" />
+              <img src={shown(current)} alt={current.alt || bp.product.name} className="h-full w-full object-cover" />
             ) : (
               <div className="flex h-full items-center justify-center text-zinc-400">
                 <Icon name="spark" width={48} height={48} />
@@ -71,7 +82,7 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
                   aria-label={`${bp.product.name} ${i + 1}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img.url} alt="" className="h-full w-full object-cover" />
+                  <img src={shown(img)} alt="" className="h-full w-full object-cover" />
                 </button>
               ))}
             </div>
@@ -221,7 +232,23 @@ export function StoreView({ bp, slug, mode }: { bp: StoreBlueprint; slug: string
         </section>
       )}
 
-      {s.comparison && bp.comparison.enabled && bp.comparison.rows.length > 0 && (
+      {s.comparison && cmp.enabled && beforeAfter && (
+        <section className="px-4 py-10">
+          <h2 className="mb-6 text-center text-2xl font-bold">{d.store.beforeAfter}</h2>
+          <BeforeAfter
+            before={cmp.beforeImage!}
+            after={cmp.afterImage!}
+            beforeLabel={d.store.before}
+            afterLabel={d.store.after}
+            dir={dirOf(bp.locale)}
+            alt={bp.product.name}
+            className={`mx-auto aspect-square max-w-xl ${r}`}
+            testId="store-before-after"
+          />
+        </section>
+      )}
+
+      {s.comparison && cmp.enabled && !beforeAfter && cmp.rows.length > 0 && (
         <section className="px-4 py-10">
           <div className={`mx-auto max-w-2xl overflow-hidden border border-zinc-200 ${r}`}>
             <div className="grid grid-cols-2 bg-zinc-100 text-sm font-semibold">

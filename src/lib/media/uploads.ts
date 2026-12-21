@@ -24,8 +24,11 @@ export function sniffImage(buf: Uint8Array): Kind | null {
 
 export type SavedImage = { url: string; file: string; mediaType: ImageInput["mediaType"] };
 
-export async function saveImage(buf: Uint8Array): Promise<SavedImage | { error: "too_large" | "unsupported_type" }> {
-  if (buf.byteLength > MAX_UPLOAD_BYTES) return { error: "too_large" };
+/** Our own output (enhanced photos, scenes) may be a little larger than a shopper upload. */
+export const MAX_GENERATED_BYTES = 15 * 1024 * 1024;
+
+export async function saveImage(buf: Uint8Array, maxBytes = MAX_UPLOAD_BYTES): Promise<SavedImage | { error: "too_large" | "unsupported_type" }> {
+  if (buf.byteLength > maxBytes) return { error: "too_large" };
   const kind = sniffImage(buf);
   if (!kind) return { error: "unsupported_type" };
   const file = `${fileId()}.${kind.ext}`;
@@ -45,6 +48,13 @@ export async function readImage(name: string): Promise<{ buf: Buffer; mediaType:
   } catch {
     return null;
   }
+}
+
+/** The stored file name behind one of our /media/ URLs, or null for anything else. */
+export function mediaName(url: string): string | null {
+  if (!url.startsWith("/media/")) return null;
+  const name = url.slice("/media/".length);
+  return SAFE_NAME.test(name) ? name : null;
 }
 
 /** Load our own uploaded images (by /media/ URL) as base64 for vision input. */
