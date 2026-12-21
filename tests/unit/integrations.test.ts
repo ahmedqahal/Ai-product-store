@@ -247,3 +247,14 @@ describe("token refresh", () => {
     expect(getAdapter("shopify", "sandbox").mode).toBe("sandbox");
   });
 });
+
+describe("rate limit helper", () => {
+  it("returns a 429 with retry-after once the limit is passed", async () => {
+    const { limited } = await import("@/lib/guard/rate-limit");
+    const id = `t-${Math.random()}`;
+    for (let i = 0; i < 20; i++) expect(limited("callback", id)).toBeNull();
+    const res = limited("callback", id)!;
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+});

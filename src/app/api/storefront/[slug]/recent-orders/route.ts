@@ -8,7 +8,7 @@ import { getStoreBySlug } from "@/lib/stores/repo";
 /** Real recent orders (city + minutes ago) for the storefront toast. Empty unless the merchant turned it on. */
 export async function GET(req: Request, ctx: RouteContext<"/api/storefront/[slug]/recent-orders">) {
   await connection();
-  const rl = rateLimit("upload", `toast:${clientIp(req.headers)}`);
+  const rl = rateLimit("storefront", clientIp(req.headers));
   if (!rl.ok) return problem(429, "rate_limited");
   const { slug } = await ctx.params;
   const db = getDb();

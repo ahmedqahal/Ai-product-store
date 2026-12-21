@@ -36,6 +36,7 @@ const L = {
     funnelHint: "Unique visitors per step (once per day). Orders and revenue come from your orders, excluding cancelled and returned.",
     revenue: "Revenue", sources: "Top sources (utm_source)", source: "Source", visitors: "Visitors", orders: "Orders", none: "No visits yet. Publish and share your link.",
     pixels: "Ad pixels", pixelsHint: "Paste each platform's pixel ID. Empty = not loaded. Events: view, checkout, order (Purchase).",
+    consent: "Ask shoppers before loading pixels", consentHint: "Recommended (Saudi PDPL, GDPR). Pixels load only after the shopper accepts. Your own visitor counts are not affected.",
     invalid: "That doesn't look like a valid ID.", formats: { meta: "Meta pixel ID (digits)", tiktok: "TikTok pixel ID", snap: "Snap pixel ID (UUID)", ga4: "GA4 measurement ID (G-…)" },
     ab: "A/B test", abHint: "Show a second version of this store to part of the visitors on this same link, and compare orders.",
     clone: "Make a copy to test", cloning: "Copying…", openCopy: "Edit the copy →", variant: "Version B (another of your stores)", pick: "Choose a store…",
@@ -56,6 +57,7 @@ const L = {
     funnelHint: "زوار فريدون في كل خطوة (مرة يوميًا). الطلبات والإيراد من طلباتك، دون الملغاة والمرتجعة.",
     revenue: "الإيراد", sources: "أهم المصادر (utm_source)", source: "المصدر", visitors: "الزوار", orders: "الطلبات", none: "لا زيارات بعد. انشر متجرك وشارك الرابط.",
     pixels: "بكسلات الإعلانات", pixelsHint: "الصق معرّف البكسل لكل منصة. الفارغ لا يُحمَّل. الأحداث: مشاهدة، بدء الطلب، الطلب (Purchase).",
+    consent: "اطلب موافقة المتسوق قبل تحميل البكسلات", consentHint: "موصى به (نظام حماية البيانات الشخصية). لا تُحمَّل البكسلات إلا بعد الموافقة. لا يتأثر عدّ زوارك.",
     invalid: "المعرّف لا يبدو صحيحًا.", formats: { meta: "معرّف بكسل ميتا (أرقام)", tiktok: "معرّف بكسل تيك توك", snap: "معرّف بكسل سناب (UUID)", ga4: "معرّف قياس GA4 (G-…)" },
     ab: "اختبار A/B", abHint: "اعرض نسخة ثانية من هذا المتجر لجزء من الزوار على نفس الرابط، وقارن الطلبات.",
     clone: "أنشئ نسخة للاختبار", cloning: "جارٍ النسخ…", openCopy: "عدّل النسخة ←", variant: "النسخة B (متجر آخر من متاجرك)", pick: "اختر متجرًا…",
@@ -212,6 +214,19 @@ export function GrowthPanel({ storeId, bp, update, flush }: { storeId: string; b
             />
           </label>
         ))}
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            data-testid="consent-required"
+            checked={bp.growth.consent.required}
+            onChange={(e) => setGrowth({ consent: { required: e.target.checked } })}
+          />
+          <span>
+            {d.consent}
+            <span className="block text-xs text-zinc-500">{d.consentHint}</span>
+          </span>
+        </label>
       </Section>
 
       <Section title={d.ab} hint={d.abHint}>

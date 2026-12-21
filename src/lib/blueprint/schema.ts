@@ -213,6 +213,11 @@ export const Growth = z.object({
       ga4: pixelId(PIXEL_FORMATS.ga4),
     })
     .prefault({}),
+  /**
+   * Phase 7: ask shoppers before loading ad pixels (Saudi PDPL, GDPR). Our own
+   * anonymous funnel counter isn't third-party tracking and isn't gated.
+   */
+  consent: z.object({ required: z.boolean().default(false) }).prefault({}),
   outboundWebhookUrl: z.union([z.literal(""), z.string().url().max(2048).regex(/^https:\/\//, "https only")]).optional(),
   /**
    * A/B split: this store's link shows `variantStoreId` (another published
