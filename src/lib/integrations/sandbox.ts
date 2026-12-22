@@ -13,7 +13,7 @@ export const SANDBOX_IMAGE_PREFIX = "sandbox-image:";
 const CATALOG: ExternalProduct[] = [
   {
     id: "sbx-oud",
-    title: "عطر عود ملكي ١٠٠ مل",
+    title: "عطر عود ملكي 100 مل",
     description: "عطر عود فاخر يدوم طويلاً. تركيبة من العود والعنبر والمسك. مناسب للمناسبات والاستخدام اليومي.",
     price: 189,
     compareAtPrice: 249,
@@ -40,7 +40,7 @@ const CATALOG: ExternalProduct[] = [
   {
     id: "sbx-serum",
     title: "سيروم فيتامين سي",
-    description: "سيروم يومي بفيتامين سي لنضارة البشرة. ٣٠ مل.",
+    description: "سيروم يومي بفيتامين سي لنضارة البشرة. 30 مل.",
     price: 99,
     currency: "SAR",
     images: [`${SANDBOX_IMAGE_PREFIX}dropper:#b45309`],

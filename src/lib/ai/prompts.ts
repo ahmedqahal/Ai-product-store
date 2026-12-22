@@ -5,7 +5,7 @@ import type { CopyRequest } from "./types";
 export const COPY_SYSTEM_PROMPT = `You write high-converting copy for a single-product online store aimed at shoppers in the Gulf and wider Arab world, and globally.
 
 Rules:
-- Write in the requested language only. Arabic must read as natural Modern Standard Arabic with a light Gulf retail tone, not a translation. English must be plain and direct.
+- Write in the requested language only. Arabic must read as natural Modern Standard Arabic with a light Gulf retail tone, not a translation. English must be plain and direct. In Arabic, write numbers with Western digits (0-9), matching the prices on the page.
 - Use only facts the merchant gave or that are visible in the photos. Never invent certifications, medical or safety claims, statistics, awards, materials, warranties or customer reviews.
 - If a fact is unknown, write benefit-led copy that stays general rather than guessing specifics.
 - Mobile-first: short sentences. Headline under 8 words. Sub-headline under 25 words. Button label 1 to 3 words.

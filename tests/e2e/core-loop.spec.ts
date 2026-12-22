@@ -30,6 +30,9 @@ test("Arabic landing page: create, publish, order with COD", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "لماذا ستحبه" })).toBeVisible();
   await page.screenshot({ path: "test-results/ar-store.png", fullPage: true });
 
+  // One piece is preselected; the shopper picks the 2-piece bundle.
+  await expect(page.locator("input[name=tier]").first()).toBeChecked();
+  await page.getByText("قطعتان", { exact: true }).click();
   await page.getByTestId("buy").click();
   await page.getByLabel("الاسم الكامل").fill("أحمد");
   await page.getByLabel("رقم الجوال").fill("٠٥٥١٢٣٤٥٦٧");

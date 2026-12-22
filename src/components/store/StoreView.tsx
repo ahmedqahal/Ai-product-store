@@ -1,5 +1,6 @@
 "use client";
 
+import { readableOn } from "@/lib/blueprint/color";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
@@ -138,7 +139,7 @@ function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode:
                     </span>
                     <span className="text-end font-bold">{formatMoney(tt.subtotal - tt.discount, tt.currency, bp.locale)}</span>
                     {tier.badge && (
-                      <span className="absolute -top-2.5 end-3 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-zinc-900">{tier.badge}</span>
+                      <span className="absolute -top-2.5 end-3 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold" style={{ color: readableOn(bp.theme.accent) }}>{tier.badge}</span>
                     )}
                   </label>
                 );
