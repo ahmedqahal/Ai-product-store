@@ -3,6 +3,9 @@ import { Suspense } from "react";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { requireMerchant } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
+import { emailConfigured } from "@/lib/notify/email";
+import { orderEmailsOn } from "@/lib/notify/order-alerts";
+import { deliveryStats } from "@/lib/orders/delivery-stats";
 import { listRecentOrders } from "@/lib/orders/service";
 import { listStores } from "@/lib/stores/repo";
 
@@ -37,11 +40,20 @@ async function DashboardLoader() {
     riskLevel: o.riskLevel,
     flags: o.flags,
     confirmationStatus: o.confirmationStatus,
+    trackingNumber: o.trackingNumber,
     syncStatus: o.syncStatus,
     syncError: o.syncError,
     linked: linked.has(o.storeId),
   }));
-  return <Dashboard stores={stores} orders={orders} merchant={{ name: merchant.name, contact: merchant.phoneNumber ?? merchant.email }} />;
+  return (
+    <Dashboard
+      stores={stores}
+      orders={orders}
+      stats={deliveryStats(db, merchant.id)}
+      alerts={{ email: merchant.email, available: emailConfigured() && Boolean(merchant.email), on: orderEmailsOn(db, merchant.id) }}
+      merchant={{ name: merchant.name, contact: merchant.phoneNumber ?? merchant.email }}
+    />
+  );
 }
 
 export default function DashboardPage() {

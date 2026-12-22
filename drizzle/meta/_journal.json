@@ -64,6 +64,13 @@
       "when": 1797902188206,
       "tag": "0008_order_choice_address",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797902497681,
+      "tag": "0009_delivery_and_alerts",
+      "breakpoints": true
     }
   ]
 }

@@ -35,14 +35,20 @@ async function Receipt({ params }: { params: PageProps<"/order/[orderId]">["para
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="flex size-14 items-center justify-center rounded-full bg-brand text-2xl text-white">✓</div>
         <h1 className="text-2xl font-bold">{d.order.thanks}</h1>
-        <p className="text-zinc-600">{d.order.pending}</p>
+        <p className="text-zinc-600">{d.order.progress[order.status]}</p>
       </div>
 
       <dl className="grid grid-cols-2 gap-y-3 rounded-2xl border border-zinc-200 p-5 text-sm">
         <dt className="text-zinc-500">{d.order.number}</dt>
         <dd className="text-end font-mono font-semibold" data-testid="order-id">{order.id}</dd>
         <dt className="text-zinc-500">{d.order.payment}</dt>
-        <dd className="text-end">{d.order.cod} · {d.order.unpaid}</dd>
+        <dd className="text-end">{d.order.cod}{order.status === "cancelled" || order.status === "returned" ? "" : ` · ${order.paymentStatus === "paid" ? d.order.paid : d.order.unpaid}`}</dd>
+        {order.trackingNumber && (
+          <>
+            <dt className="text-zinc-500">{d.order.tracking}</dt>
+            <dd className="text-end font-mono" dir="ltr">{order.trackingNumber}</dd>
+          </>
+        )}
         <dt className="text-zinc-500">{d.order.items}</dt>
         <dd className="text-end">{bp.product.name}{order.variantLabel ? ` · ${order.variantLabel}` : ""} × {order.qty}{tier ? ` (${tier.label})` : ""}</dd>
         <dt className="text-zinc-500">{d.store.subtotal}</dt>

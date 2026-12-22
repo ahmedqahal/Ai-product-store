@@ -61,6 +61,12 @@ export function orderPayload(order: OrderRow) {
     amounts: { currency: order.currency, subtotal: order.subtotal, discount: order.discount, shipping: order.shipping, total: order.total, minorUnits: true },
     risk: { score: order.riskScore, level: order.riskLevel },
     source: { utmSource: order.utmSource, utmCampaign: order.utmCampaign, abTestId: order.abTestId, abArm: order.abArm },
+    delivery: {
+      trackingNumber: order.trackingNumber,
+      shippedAt: order.shippedAt?.toISOString() ?? null,
+      deliveredAt: order.deliveredAt?.toISOString() ?? null,
+      returnedAt: order.returnedAt?.toISOString() ?? null,
+    },
     createdAt: order.createdAt.toISOString(),
   };
 }

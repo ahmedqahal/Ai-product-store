@@ -55,6 +55,7 @@ export const LIMITS = {
   merchantWrite: { limit: 120, windowMs: 60_000 },
   merchantRead: { limit: 600, windowMs: 60_000 },
   storefront: { limit: 60, windowMs: 60_000 }, // public storefront reads (order toast), per IP
+  orderEmail: { limit: 60, windowMs: 60 * 60_000 }, // new-order emails, per merchant
   callback: { limit: 20, windowMs: 10 * 60_000 }, // OAuth returns, per IP
 } satisfies Record<string, LimitRule>;
 

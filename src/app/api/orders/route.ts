@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { clientIp, rateLimit } from "@/lib/guard/rate-limit";
 import { json, problem, readJson } from "@/lib/http/json";
 import { CodOrderInput, IdempotencyKey, createCodOrder } from "@/lib/orders/service";
+import { queueOrderAlert, sendDueAlerts, startAlertTimer } from "@/lib/notify/order-alerts";
 import { getPaymentAdapter } from "@/lib/payments/adapter";
 
 /**
@@ -24,7 +25,13 @@ export async function POST(req: Request) {
   const result = createCodOrder(getDb(), body.data, key.data);
   if (result.kind === "error") return problem(result.status, result.code);
 
-  if (result.kind === "created") sendWebhook(result.order);
+  if (result.kind === "created") {
+    sendWebhook(result.order);
+    if (queueOrderAlert(getDb(), result.order)) {
+      startAlertTimer(getDb);
+      after(() => sendDueAlerts(getDb()).catch((e) => console.error("[alerts]", e)));
+    }
+  }
   const start = await getPaymentAdapter("cod").start(result.order, { baseUrl: new URL(req.url).origin });
   const redirectTo = start.kind === "confirmed" ? start.redirectTo : `/order/${result.order.id}`;
   return json(

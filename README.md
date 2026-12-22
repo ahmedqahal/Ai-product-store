@@ -36,6 +36,15 @@ APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/sto
 - Sign-in is rate limited (Better Auth's limiter: sign-in 10/min, sign-up 5/min, phone codes 3 per 10 min per IP).
 - Phone sign-in shows the code on screen only in demo mode. In production with the mock sender and no `AUTH_DEMO_CODES`, phone sign-in refuses to send and email sign-in still works.
 
+## Orders after confirmation
+
+- **Steps:** confirmed → shipped (optional tracking number) → delivered, or returned / refused. Each delivery step can be undone one at a time. The server refuses steps out of order. *Delivered* marks the cash as collected; a refused parcel was never paid, and a return after delivery is marked refunded.
+- **Totals on the dashboard:** cash collected, cash still with the courier, and delivered rate = delivered ÷ (delivered + returned), for orders placed in the last 30 days. The Growth tab shows *value of orders* and *collected* separately.
+- **The shopper's receipt page** shows the current step and the tracking number.
+- **New-order emails** (`src/lib/notify/`): sent through [Resend](https://resend.com) to the merchant's own sign-in address when `RESEND_API_KEY` and `EMAIL_FROM` are set. They leave out the shopper's name, phone and address. Retried up to 5 times, at most 60 an hour per merchant, and the merchant can turn them off on the dashboard.
+- **The dashboard refreshes itself** every 30 seconds while it's open, and the tab title counts orders waiting for confirmation.
+- Delivery steps are entered by hand. They aren't read from the courier or sent to Shopify, Salla or Zid.
+
 ## Offers & shipping (Phase 2)
 
 Everything is off until the merchant turns it on in the editor's **Offers, Shipping & COD** tab. All prices are computed on the server by `computeTotals` (`src/lib/money.ts`); the storefront runs the same function, so the shopper sees what the server charges.

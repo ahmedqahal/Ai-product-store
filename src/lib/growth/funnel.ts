@@ -37,6 +37,7 @@ export type Funnel = {
   days: number;
   steps: { view: number; cta: number; checkout: number; order: number };
   revenue: number; // minor units, orders not cancelled/returned
+  collected: number; // minor units, delivered orders only
   currency: string | null;
   bySource: { source: string; visitors: number; orders: number }[];
 };
@@ -58,7 +59,7 @@ export function funnel(db: Db, storeId: string, days = 30, now = new Date()): Fu
   for (const r of stepRows) steps[r.type] = r.n;
 
   const live = and(eq(orders.storeId, storeId), gte(orders.createdAt, since), ne(orders.status, "cancelled"), ne(orders.status, "returned"));
-  const o = db.select({ n: sql<number>`count(*)`, rev: sql<number>`coalesce(sum(${orders.total}), 0)`, cur: sql<string | null>`max(${orders.currency})` }).from(orders).where(live).get();
+  const o = db.select({ n: sql<number>`count(*)`, rev: sql<number>`coalesce(sum(${orders.total}), 0)`, paid: sql<number>`coalesce(sum(case when ${orders.status} = 'delivered' then ${orders.total} end), 0)`, cur: sql<string | null>`max(${orders.currency})` }).from(orders).where(live).get();
   steps.order = o?.n ?? 0;
 
   const views = db
@@ -78,7 +79,7 @@ export function funnel(db: Db, storeId: string, days = 30, now = new Date()): Fu
   for (const r of ords) map.set(r.source, { ...(map.get(r.source) ?? { source: r.source, visitors: 0 }), orders: r.n });
   const bySource = [...map.values()].sort((x, y) => y.visitors - x.visitors).slice(0, 10);
 
-  return { days, steps, revenue: o?.rev ?? 0, currency: o?.cur ?? null, bySource };
+  return { days, steps, revenue: o?.rev ?? 0, collected: o?.paid ?? 0, currency: o?.cur ?? null, bySource };
 }
 
 /**

@@ -11,6 +11,7 @@ type Growth = {
     days: number;
     steps: { view: number; cta: number; checkout: number; order: number };
     revenue: number;
+    collected: number;
     currency: string | null;
     bySource: { source: string; visitors: number; orders: number }[];
   };
@@ -33,8 +34,8 @@ type Growth = {
 const L = {
   en: {
     funnel: "Funnel", last: (n: number) => `Last ${n} days`, steps: { view: "Visitors", cta: "Opened checkout", checkout: "Pressed place order", order: "Orders" },
-    funnelHint: "Unique visitors per step (once per day). Orders and revenue come from your orders, excluding cancelled and returned.",
-    revenue: "Revenue", sources: "Top sources (utm_source)", source: "Source", visitors: "Visitors", orders: "Orders", none: "No visits yet. Publish and share your link.",
+    funnelHint: "Unique visitors per step (once per day). Orders and their value come from your orders, excluding cancelled and returned.",
+    revenue: "Value of orders", collected: "Collected (delivered)", sources: "Top sources (utm_source)", source: "Source", visitors: "Visitors", orders: "Orders", none: "No visits yet. Publish and share your link.",
     pixels: "Ad pixels", pixelsHint: "Paste each platform's pixel ID. Empty = not loaded. Events: view, checkout, order (Purchase).",
     consent: "Ask shoppers before loading pixels", consentHint: "Recommended (Saudi PDPL, GDPR). Pixels load only after the shopper accepts. Your own visitor counts are not affected.",
     invalid: "That doesn't look like a valid ID.", formats: { meta: "Meta pixel ID (digits)", tiktok: "TikTok pixel ID", snap: "Snap pixel ID (UUID)", ga4: "GA4 measurement ID (G-…)" },
@@ -54,8 +55,8 @@ const L = {
   },
   ar: {
     funnel: "مسار التحويل", last: (n: number) => `آخر ${n} يومًا`, steps: { view: "الزوار", cta: "فتحوا الطلب", checkout: "ضغطوا تأكيد الطلب", order: "الطلبات" },
-    funnelHint: "زوار فريدون في كل خطوة (مرة يوميًا). الطلبات والإيراد من طلباتك، دون الملغاة والمرتجعة.",
-    revenue: "الإيراد", sources: "أهم المصادر (utm_source)", source: "المصدر", visitors: "الزوار", orders: "الطلبات", none: "لا زيارات بعد. انشر متجرك وشارك الرابط.",
+    funnelHint: "زوار فريدون في كل خطوة (مرة يوميًا). الطلبات وقيمتها من طلباتك، دون الملغاة والمرتجعة.",
+    revenue: "قيمة الطلبات", collected: "المحصّل (تم تسليمه)", sources: "أهم المصادر (utm_source)", source: "المصدر", visitors: "الزوار", orders: "الطلبات", none: "لا زيارات بعد. انشر متجرك وشارك الرابط.",
     pixels: "بكسلات الإعلانات", pixelsHint: "الصق معرّف البكسل لكل منصة. الفارغ لا يُحمَّل. الأحداث: مشاهدة، بدء الطلب، الطلب (Purchase).",
     consent: "اطلب موافقة المتسوق قبل تحميل البكسلات", consentHint: "موصى به (نظام حماية البيانات الشخصية). لا تُحمَّل البكسلات إلا بعد الموافقة. لا يتأثر عدّ زوارك.",
     invalid: "المعرّف لا يبدو صحيحًا.", formats: { meta: "معرّف بكسل ميتا (أرقام)", tiktok: "معرّف بكسل تيك توك", snap: "معرّف بكسل سناب (UUID)", ga4: "معرّف قياس GA4 (G-…)" },
@@ -184,6 +185,8 @@ export function GrowthPanel({ storeId, bp, update, flush }: { storeId: string; b
             })}
             <p className="text-sm">
               {d.revenue}: <span className="font-semibold" data-testid="funnel-revenue">{formatMoney(g!.funnel.revenue, cur, bp.locale)}</span>
+              <br />
+              {d.collected}: <span className="font-semibold" data-testid="funnel-collected">{formatMoney(g!.funnel.collected, cur, bp.locale)}</span>
             </p>
             {steps.view === 0 && steps.order === 0 && <p className="text-xs text-zinc-500">{d.none}</p>}
             {g!.funnel.bySource.length > 0 && (
