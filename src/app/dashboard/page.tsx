@@ -27,6 +27,8 @@ async function DashboardLoader() {
     phone: o.phone,
     city: o.city,
     address: o.address,
+    nationalAddress: o.nationalAddress,
+    variantLabel: o.variantLabel,
     qty: o.qty,
     total: o.total,
     currency: o.currency,

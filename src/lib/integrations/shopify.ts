@@ -188,6 +188,7 @@ export class ShopifyAdapter implements PlatformAdapter {
             firstName: first,
             lastName: last,
             address1: o.customer.address,
+            address2: o.customer.nationalAddress,
             city: o.customer.city,
             countryCode: o.customer.country ?? "SA",
             phone: o.customer.phone,

@@ -58,19 +58,33 @@ test("connect, pick a product, map variants and sync a confirmed order", async (
   const shopper = await browser.newContext({ baseURL: BASE, storageState: { cookies: [], origins: [] } });
   const sp = await shopper.newPage();
   await sp.goto(`/s/${slug}`);
+  // Ordering without choosing a size is stopped; each size shows its own price.
   await sp.getByTestId("buy").click();
+  const sheet = sp.getByRole("dialog");
+  await sheet.getByRole("button", { name: "تأكيد الطلب" }).click();
+  await expect(sheet.getByTestId("variants").getByRole("alert")).toBeVisible();
+  await expect(sheet.getByTestId("variants")).toContainText("129");
+  await sheet.getByText("50 مل", { exact: true }).click();
+  await expect(sheet.getByTestId("total")).toContainText("129");
   const name = `نورة منصة ${Date.now() % 100000}`;
   await sp.getByLabel("الاسم الكامل").fill(name);
   await sp.getByLabel("رقم الجوال").fill("0551234567");
   await sp.getByLabel("المدينة").fill("الرياض");
   await sp.getByLabel("الحي / العنوان").fill("حي الملقا، شارع ٥");
+  await sheet.getByLabel(/العنوان الوطني/).fill("raaa 291");
+  await sp.getByRole("button", { name: "تأكيد الطلب" }).click();
+  await expect(sheet).toContainText("مثل RAAA2919");
+  await sheet.getByLabel(/العنوان الوطني/).fill("raaa 2919");
   await sp.getByRole("button", { name: "تأكيد الطلب" }).click();
   await sp.waitForURL(/\/order\//);
+  await expect(sp.getByText(/· 50 مل ×/)).toBeVisible();
   await shopper.close();
 
   // Merchant confirms: the order is sent to the (sandbox) platform.
   await page.goto("/dashboard");
   const row = page.locator("tr", { hasText: name });
+  await expect(row.getByTestId("order-variant")).toHaveText("50 مل");
+  await expect(row.getByTestId("national-address")).toContainText("RAAA2919");
   await row.getByRole("button", { name: "تأكيد الطلب" }).click();
   await expect(row.getByTestId("status")).toContainText("مؤكَّد");
   await expect

@@ -8,6 +8,7 @@ import type { Currency, Locale } from "@/lib/blueprint/schema";
 import { FLAG_LABELS, type RiskFlag } from "@/lib/cod-shield/score";
 import { dirOf } from "@/lib/i18n/dict";
 import { formatMoney } from "@/lib/money";
+import { normalizeNationalAddress } from "@/lib/orders/national-address";
 
 type StoreItem = { id: string; slug: string; name: string; locale: Locale; layoutMode: string; published: boolean };
 type OrderItem = {
@@ -18,6 +19,9 @@ type OrderItem = {
   phone: string;
   city: string;
   address: string;
+  nationalAddress: string | null;
+  /** Colour / size the shopper chose. */
+  variantLabel: string | null;
   qty: number;
   total: number;
   currency: string;
@@ -41,6 +45,7 @@ const L = {
     conf: { unverified: "Unverified", otp_verified: "OTP verified", confirmed: "Confirmed", flagged: "Flagged" },
     st: { pending_confirmation: "Pending", confirmed: "Confirmed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" } as Record<string, string>,
     lv: { low: "Low", medium: "Medium", high: "High" },
+    na: "National address", naMissing: "No national address", naSave: "Save", naBad: "4 letters then 4 numbers", naFail: "Not saved. Try again.",
     integrations: "Integrations", resync: "Send to platform",
     sync: { none: "", pending: "Sending…", synced: "In platform", failed: "Sync failed", needs_setup: "Sync needs setup" } as Record<string, string>,
   },
@@ -52,6 +57,7 @@ const L = {
     conf: { unverified: "غير موثّق", otp_verified: "موثّق برمز", confirmed: "مؤكَّد", flagged: "مُعلَّم" },
     st: { pending_confirmation: "بانتظار التأكيد", confirmed: "مؤكَّد", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي", returned: "مرتجع" } as Record<string, string>,
     lv: { low: "منخفضة", medium: "متوسطة", high: "عالية" },
+    na: "العنوان الوطني", naMissing: "بدون عنوان وطني", naSave: "حفظ", naBad: "4 أحرف إنجليزية ثم 4 أرقام", naFail: "لم يُحفظ. حاول مرة أخرى.",
     integrations: "الربط بالمنصات", resync: "أرسل إلى المنصة",
     sync: { none: "", pending: "جارٍ الإرسال…", synced: "في المنصة", failed: "فشل الإرسال", needs_setup: "الإرسال يحتاج إعداداً" } as Record<string, string>,
   },
@@ -212,11 +218,20 @@ export function Dashboard({
                         <p className="font-medium">{o.customerName}</p>
                         <p className="text-xs text-zinc-500" dir="ltr">{o.phone}</p>
                         <p className="text-xs text-zinc-500">{o.city} · {o.address}</p>
+                        {(o.nationalAddress || o.currency === "SAR") && (
+                          <NationalAddress
+                            key={o.nationalAddress ?? ""}
+                            order={o}
+                            d={d}
+                            onSaved={(v) => setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, nationalAddress: v } : x)))}
+                          />
+                        )}
                         <p className="mt-1 font-mono text-[11px] text-zinc-400">{o.id} · {storeName[o.storeId]}</p>
                       </td>
                       <td className="p-3 whitespace-nowrap">
                         {formatMoney(o.total, o.currency as Currency, lang)}
                         <span className="block text-xs text-zinc-500">× {o.qty}</span>
+                        {o.variantLabel && <span className="mt-1 block whitespace-normal text-xs font-semibold" dir="auto" data-testid="order-variant">{o.variantLabel}</span>}
                       </td>
                       <td className="p-3" data-testid="confirmation">{d.conf[o.confirmationStatus]}</td>
                       <td className="p-3" data-testid="status">
@@ -260,5 +275,52 @@ export function Dashboard({
         )}
       </section>
     </main>
+  );
+}
+
+/** Shows the order's national address, or a box to add it while the order can still change. */
+function NationalAddress({ order, d, onSaved }: { order: OrderItem; d: (typeof L)["en"] | (typeof L)["ar"]; onSaved: (v: string | null) => void }) {
+  const [value, setValue] = useState("");
+  const [state, setState] = useState<"idle" | "busy" | "bad" | "fail">("idle");
+  if (order.nationalAddress) {
+    return (
+      <p className="text-xs text-zinc-500" data-testid="national-address">
+        {d.na}: <span dir="ltr" className="font-mono">{order.nationalAddress}</span>
+      </p>
+    );
+  }
+  if (order.status !== "pending_confirmation" && order.status !== "confirmed") return null;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!normalizeNationalAddress(value)) return setState("bad");
+    setState("busy");
+    const res = await fetch(`/api/admin/orders/${order.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "national_address", value }),
+    }).catch(() => null);
+    if (!res?.ok) return setState("fail");
+    onSaved(((await res.json()) as { nationalAddress: string | null }).nationalAddress);
+  }
+
+  return (
+    <form onSubmit={save} className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+      <span className="text-amber-800" data-testid="national-address-missing">{d.naMissing}</span>
+      <input
+        aria-label={d.na}
+        dir="ltr"
+        placeholder="RAAA2919"
+        maxLength={12}
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setState("idle");
+        }}
+        className="w-24 rounded-md border border-zinc-300 px-2 py-1 font-mono"
+      />
+      <button type="submit" disabled={state === "busy" || !value.trim()} className="rounded-md px-2 py-1 font-semibold text-teal-700 disabled:opacity-40">{d.naSave}</button>
+      {(state === "bad" || state === "fail") && <span className="w-full text-red-700" role="alert">{state === "bad" ? d.naBad : d.naFail}</span>}
+    </form>
   );
 }

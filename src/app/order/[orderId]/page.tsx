@@ -44,7 +44,7 @@ async function Receipt({ params }: { params: PageProps<"/order/[orderId]">["para
         <dt className="text-zinc-500">{d.order.payment}</dt>
         <dd className="text-end">{d.order.cod} · {d.order.unpaid}</dd>
         <dt className="text-zinc-500">{d.order.items}</dt>
-        <dd className="text-end">{bp.product.name} × {order.qty}{tier ? ` (${tier.label})` : ""}</dd>
+        <dd className="text-end">{bp.product.name}{order.variantLabel ? ` · ${order.variantLabel}` : ""} × {order.qty}{tier ? ` (${tier.label})` : ""}</dd>
         <dt className="text-zinc-500">{d.store.subtotal}</dt>
         <dd className="text-end">{fmt(order.subtotal)}</dd>
         {order.discount > 0 && (

@@ -45,7 +45,10 @@ export type ProductImage = z.infer<typeof ProductImage>;
 export const Variant = z.object({
   id: z.string().min(1).max(40),
   label: shortText(60),
+  /** Own price in major units (e.g. a bigger size). Empty = the product's price. */
+  price: z.number().nonnegative().max(1_000_000).optional(),
 });
+export type Variant = z.infer<typeof Variant>;
 
 export const Product = z.object({
   name: shortText(120).min(1),
@@ -188,6 +191,11 @@ export const Shipping = z.object({
 export const Checkout = z.object({
   paymentMethods: z.array(PaymentMethod).min(1).default(["cod"]),
   codOtp: z.object({ enabled: z.boolean().default(false), channel: z.enum(["sms", "whatsapp"]).default("sms") }).prefault({}),
+  /**
+   * Saudi short national address (e.g. RAAA2919) at checkout. Carriers in
+   * Saudi Arabia need one to deliver a parcel. Shown on SAR stores only.
+   */
+  nationalAddress: z.enum(["off", "optional", "required"]).default("optional"),
   whatsapp: z.object({ enabled: z.boolean().default(false), number: shortText(20).default("") }).prefault({}),
 });
 

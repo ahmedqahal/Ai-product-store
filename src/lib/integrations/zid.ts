@@ -158,7 +158,7 @@ export class ZidAdapter implements PlatformAdapter {
         customer: contact,
         consignee: {
           contact,
-          address: { line_1: o.customer.address.slice(0, 190), line_2: "", city_name: o.customer.city, country_code: o.customer.country ?? "SA" },
+          address: { line_1: o.customer.address.slice(0, 190), line_2: o.customer.nationalAddress ?? "", city_name: o.customer.city, country_code: o.customer.country ?? "SA" },
         },
         is_gift: false,
         is_gifted_consignee_notifiable: false,

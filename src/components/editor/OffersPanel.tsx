@@ -49,6 +49,19 @@ export function OffersPanel({ bp, update }: { bp: StoreBlueprint; update: Update
           </button>
         )}
         <Toggle label={d.freeShipBar} hint={d.freeShipBarHint} checked={o.freeShippingBar.enabled} onChange={(v) => setOffer("freeShippingBar", { enabled: v })} testId="toggle-free-ship-bar" />
+        {bp.product.currency === "SAR" && (
+          <Labeled label={d.nationalAddress}>
+            <select
+              className={inputCls}
+              data-testid="national-address-mode"
+              value={bp.checkout.nationalAddress}
+              onChange={(e) => update((p) => ({ ...p, checkout: { ...p.checkout, nationalAddress: e.target.value as StoreBlueprint["checkout"]["nationalAddress"] } }))}
+            >
+              {(["off", "optional", "required"] as const).map((k) => <option key={k} value={k}>{d.nationalAddressModes[k]}</option>)}
+            </select>
+            <span className="text-xs text-zinc-500">{d.nationalAddressHint}</span>
+          </Labeled>
+        )}
       </Group>
 
       <Group title={d.urgency}>

@@ -41,7 +41,7 @@ export type Connected = TokenSet & { shop: string; shopName: string };
 export type PushOrder = {
   ref: string;
   currency: string;
-  customer: { name: string; phone: string; city: string; address: string; country?: string };
+  customer: { name: string; phone: string; city: string; address: string; country?: string; /** Saudi short national address. */ nationalAddress?: string };
   lines: PushLine[];
   shipping: number;
   total: number;

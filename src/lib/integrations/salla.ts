@@ -150,7 +150,7 @@ export class SallaAdapter implements PlatformAdapter {
         payment: { status: "pending_payment", method: "cod", cash_on_delivery: { amount: o.total, currency: o.currency } },
         delivery_method: "shipping",
         courier_id: courier,
-        ship_to: { country: Number(country), city, address_line: o.customer.address },
+        ship_to: { country: Number(country), city, address_line: [o.customer.address, o.customer.nationalAddress].filter(Boolean).join(" - ") },
         // The add-on line has no Salla product; it stays in our order record.
         products: o.lines.filter((l) => !l.custom).map((l) =>
           l.variant.sku
