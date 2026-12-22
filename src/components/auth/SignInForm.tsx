@@ -65,13 +65,13 @@ const L = {
 const input = "w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-base outline-none focus:border-teal-600";
 const primary = "w-full rounded-lg bg-teal-700 px-4 py-2.5 font-semibold text-white disabled:opacity-60";
 
-export function SignInForm() {
+export function SignInForm({ phoneEnabled = true }: { phoneEnabled?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const [lang, setLang] = useState<Locale>("ar");
   const d = L[lang];
-  const [tab, setTab] = useState<"phone" | "email">("phone");
+  const [tab, setTab] = useState<"phone" | "email">(phoneEnabled ? "phone" : "email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -147,6 +147,7 @@ export function SignInForm() {
           </button>
         </div>
 
+        {phoneEnabled && (
         <div role="tablist" className="mb-5 grid grid-cols-2 rounded-lg bg-zinc-100 p-1 text-sm">
           {(["phone", "email"] as const).map((t) => (
             <button
@@ -164,6 +165,7 @@ export function SignInForm() {
             </button>
           ))}
         </div>
+        )}
 
         {tab === "phone" && !e164 && (
           <form onSubmit={sendCode} className="flex flex-col gap-3">

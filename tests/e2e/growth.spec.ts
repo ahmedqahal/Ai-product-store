@@ -109,7 +109,7 @@ test("A/B split shows version B to its arm and keeps each visitor in one arm", a
   await page.goto(`/editor/${a.storeId}`);
   await page.getByRole("button", { name: /النمو|Growth/ }).click();
   await expect(page.getByTestId("ab-results")).toBeVisible();
-  await expect(page.getByTestId("ab-verdict")).toContainText("١٠٠");
+  await expect(page.getByTestId("ab-verdict")).toContainText("100");
 });
 
 test("custom domain shows DNS steps and stays unverified without the TXT record", async ({ page }) => {

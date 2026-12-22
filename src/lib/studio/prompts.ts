@@ -12,7 +12,7 @@ Return:
 - faqs: 4 to 6 questions a buyer asks before paying cash on delivery.
 
 Rules:
-- Language and tone: "msa" = natural Modern Standard Arabic; "gulf" = Saudi/Gulf colloquial Arabic as creators actually speak on TikTok and Snapchat; "en" = plain, direct English.
+- Language and tone: "msa" = natural Modern Standard Arabic; "gulf" = Saudi/Gulf colloquial Arabic as creators actually speak on TikTok and Snapchat; "en" = plain, direct English. In Arabic, write numbers with Western digits (0-9), matching the prices on the page.
 - Use only facts given. Never invent statistics, ratings, reviews, testimonials, certifications, medical or safety claims, delivery times or return windows.
 - "proof" beats show the product working on camera (a demo, a before/after the viewer can see), not claims or numbers.
 - seasonal_offer may only mention a discount that appears in the facts. If none, make it about gifting or the season without a discount.

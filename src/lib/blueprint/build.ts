@@ -14,8 +14,9 @@ export function defaultTiers(locale: Locale): BundleTier[] {
   const ar = locale === "ar";
   return [
     { id: "t1", qty: 1, discountPct: 0, label: ar ? "قطعة واحدة" : "Buy 1" },
-    { id: "t2", qty: 2, discountPct: 15, label: ar ? "قطعتان" : "Buy 2", badge: ar ? "الأكثر طلبًا" : "Most popular" },
-    { id: "t3", qty: 3, discountPct: 25, label: ar ? "٣ قطع" : "Buy 3" },
+    { id: "t2", qty: 2, discountPct: 15, label: ar ? "قطعتان" : "Buy 2" },
+    // "Best value" is a fact (lowest price per piece); "most popular" would need sales.
+    { id: "t3", qty: 3, discountPct: 25, label: ar ? "3 قطع" : "Buy 3", badge: ar ? "أفضل قيمة" : "Best value" },
   ];
 }
 
@@ -112,7 +113,7 @@ export function buildBlueprint(input: GenerateInput, copy: AiCopy, imageUrls: st
       deliveryLine: clip(copy.deliveryLine, 200),
       guaranteeLine: clip(copy.guaranteeLine, 200),
     },
-    bundles: { enabled: true, tiers: defaultTiers(locale), defaultTierId: "t2" },
+    bundles: { enabled: true, tiers: defaultTiers(locale), defaultTierId: "t1" },
     reviews: [],
     faqs: copy.faqs.filter((f) => f.q && f.a).slice(0, 6).map((f) => ({ q: clip(f.q, 200), a: clip(f.a, 800) })),
     comparison: {

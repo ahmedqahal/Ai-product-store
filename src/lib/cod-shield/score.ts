@@ -124,8 +124,8 @@ export const FLAG_LABELS: Record<RiskFlag, { en: string; ar: string }> = {
   address_missing_district: { en: "Address has no district or street", ar: "العنوان بدون حي أو شارع" },
   city_not_served: { en: "City not in your shipping list", ar: "المدينة خارج مناطق الشحن" },
   name_suspicious: { en: "Name looks fake", ar: "الاسم يبدو غير حقيقي" },
-  duplicate_phone_recent: { en: "Same phone ordered in the last 24h", ar: "نفس الرقم طلب خلال ٢٤ ساعة" },
-  duplicate_phone_many: { en: "Same phone ordered 2+ times in 24h", ar: "نفس الرقم طلب مرتين أو أكثر خلال ٢٤ ساعة" },
+  duplicate_phone_recent: { en: "Same phone ordered in the last 24h", ar: "نفس الرقم طلب خلال 24 ساعة" },
+  duplicate_phone_many: { en: "Same phone ordered 2+ times in 24h", ar: "نفس الرقم طلب مرتين أو أكثر خلال 24 ساعة" },
   high_order_value: { en: "Unusually large order", ar: "طلب أكبر من المعتاد" },
   otp_not_verified: { en: "Phone not verified by code", ar: "الرقم غير موثّق برمز" },
 };
