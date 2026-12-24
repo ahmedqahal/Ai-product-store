@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
 import type { Currency, Locale } from "@/lib/blueprint/schema";
+import type { DeliveryStats } from "@/lib/orders/delivery-stats";
 import { FLAG_LABELS, type RiskFlag } from "@/lib/cod-shield/score";
 import { dirOf } from "@/lib/i18n/dict";
 import { formatMoney } from "@/lib/money";
@@ -29,6 +30,7 @@ type OrderItem = {
   riskScore: number;
   riskLevel: "low" | "medium" | "high";
   flags: string[];
+  trackingNumber: string | null;
   confirmationStatus: "unverified" | "otp_verified" | "confirmed" | "flagged";
   /** Phase 6: copy in the linked Shopify/Salla/Zid store. */
   syncStatus: "none" | "pending" | "synced" | "failed" | "needs_setup";
@@ -41,7 +43,9 @@ const L = {
     title: "Dashboard", stores: "Stores", orders: "COD orders", create: "+ New store", brand: "Brand kit", exportCsv: "Export CSV", exportXlsx: "Export Excel", edit: "Edit", view: "View", draft: "Draft",
     all: "All", high: "High risk", medium: "Medium", low: "Low", needsAction: "Needs action",
     risk: "Risk", customer: "Customer", total: "Total", confirmation: "Confirmation", status: "Status", actions: "Actions",
-    signOut: "Sign out", confirm: "Mark confirmed", hold: "Flag / hold", cancel: "Cancel", none: "No orders yet.",
+    signOut: "Sign out", confirm: "Mark confirmed", hold: "Flag / hold", cancel: "Cancel", ship: "Mark shipped", deliver: "Delivered, cash collected", return: "Returned / refused", undo: "Undo last step", toShip: "To ship", onWay: "On the way", tracking: "Tracking number", trackingPh: "Tracking no. (optional)", actFailed: "That didn't work. Refresh and try again.",
+    delivery: "Delivery, last 30 days", collected: "Cash collected", toCollect: "Still with the courier", rate: "Delivered rate", rateOf: (d: number, t: number) => `${d} of ${t} finished deliveries`, orderCount: (n: number) => `${n} ${n === 1 ? "order" : "orders"}`, noRate: "No finished deliveries yet",
+    emailMe: (to: string) => `Email me each new order (${to})`, emailOff: "New-order emails aren't set up on this server yet.", none: "No orders yet.",
     conf: { unverified: "Unverified", otp_verified: "OTP verified", confirmed: "Confirmed", flagged: "Flagged" },
     st: { pending_confirmation: "Pending", confirmed: "Confirmed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" } as Record<string, string>,
     lv: { low: "Low", medium: "Medium", high: "High" },
@@ -53,7 +57,9 @@ const L = {
     title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", brand: "هوية العلامة", exportCsv: "تصدير CSV", exportXlsx: "تصدير Excel", edit: "تعديل", view: "عرض", draft: "مسودة",
     all: "الكل", high: "خطورة عالية", medium: "متوسطة", low: "منخفضة", needsAction: "تحتاج إجراء",
     risk: "الخطورة", customer: "العميل", total: "الإجمالي", confirmation: "التأكيد", status: "الحالة", actions: "إجراءات",
-    signOut: "تسجيل الخروج", confirm: "تأكيد الطلب", hold: "تعليق / تمييز", cancel: "إلغاء", none: "لا توجد طلبات بعد.",
+    signOut: "تسجيل الخروج", confirm: "تأكيد الطلب", hold: "تعليق / تمييز", cancel: "إلغاء", ship: "تم الشحن", deliver: "تم التسليم والتحصيل", return: "مرتجع / مرفوض", undo: "تراجع عن آخر خطوة", toShip: "جاهزة للشحن", onWay: "في الطريق", tracking: "رقم التتبع", trackingPh: "رقم التتبع (اختياري)", actFailed: "لم ينجح ذلك. حدّث الصفحة وحاول مرة أخرى.",
+    delivery: "التوصيل، آخر 30 يومًا", collected: "النقد المحصّل", toCollect: "لدى شركة الشحن", rate: "نسبة التسليم", rateOf: (d: number, t: number) => `${d} من ${t} شحنات منتهية`, orderCount: (n: number) => `عدد الطلبات: ${n}`, noRate: "لا توجد شحنات منتهية بعد",
+    emailMe: (to: string) => `أرسل لي بريدًا عند كل طلب جديد (${to})`, emailOff: "رسائل الطلبات الجديدة غير مفعّلة على الخادم بعد.", none: "لا توجد طلبات بعد.",
     conf: { unverified: "غير موثّق", otp_verified: "موثّق برمز", confirmed: "مؤكَّد", flagged: "مُعلَّم" },
     st: { pending_confirmation: "بانتظار التأكيد", confirmed: "مؤكَّد", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي", returned: "مرتجع" } as Record<string, string>,
     lv: { low: "منخفضة", medium: "متوسطة", high: "عالية" },
@@ -65,47 +71,107 @@ const L = {
 
 const levelCls = { low: "bg-emerald-100 text-emerald-800", medium: "bg-amber-100 text-amber-900", high: "bg-red-100 text-red-800" };
 
-/** Stores list + COD order triage (COD Shield). */
+type Action = "confirm" | "hold" | "cancel" | "ship" | "deliver" | "return" | "undo";
+type Filter = "all" | "action" | "toShip" | "onWay" | "high" | "medium" | "low";
+const BY_STATUS = { action: "pending_confirmation", toShip: "confirmed", onWay: "shipped" } as const;
+
+/** Buttons per status. The server has the final say (ALLOWED_ACTIONS in lib/orders/service.ts). */
+const BUTTONS: Record<string, Action[]> = {
+  pending_confirmation: ["confirm", "hold", "cancel"],
+  confirmed: ["ship", "hold", "cancel"],
+  shipped: ["deliver", "return", "undo"],
+  delivered: ["return", "undo"],
+  returned: ["undo"],
+};
+const actionCls: Record<Action, string> = {
+  confirm: "bg-teal-700 text-white",
+  ship: "bg-teal-700 text-white",
+  deliver: "bg-teal-700 text-white",
+  hold: "border border-amber-500 text-amber-800",
+  cancel: "border border-red-300 text-red-700",
+  return: "border border-red-300 text-red-700",
+  undo: "text-zinc-600 hover:bg-zinc-100",
+};
+
+/** Stores list, delivery totals, and COD orders from confirmation (COD Shield) to delivery. */
 export function Dashboard({
   stores,
   orders: initial,
+  stats,
+  alerts,
   merchant,
 }: {
   stores: StoreItem[];
   orders: OrderItem[];
+  stats: DeliveryStats;
+  /** New-order emails: where they go, whether the server can send, and the merchant's choice. */
+  alerts: { email: string; available: boolean; on: boolean };
   merchant: { name: string; contact: string };
 }) {
   const router = useRouter();
   const [lang, setLang] = useState<Locale>("ar");
   const [orders, setOrders] = useState(initial);
-  const [filter, setFilter] = useState<"all" | "action" | "high" | "medium" | "low">("action");
+  // A refresh brings a new list from the server: take it over the local copy.
+  const [seen, setSeen] = useState(initial);
+  if (seen !== initial) {
+    setSeen(initial);
+    setOrders(initial);
+  }
+  const [filter, setFilter] = useState<Filter>("action");
+  const [emailsOn, setEmailsOn] = useState(alerts.on);
+  const [actError, setActError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Rows acted on stay visible in the current filter so the merchant sees the result.
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const d = L[lang];
+  const waiting = orders.filter((o) => o.status === "pending_confirmation").length;
+
+  // New orders show up without reloading, and the tab title counts the ones waiting.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && busy === null) router.refresh();
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [router, busy]);
+  useEffect(() => {
+    document.title = waiting > 0 ? `(${waiting}) ${d.title}` : d.title;
+  }, [waiting, d.title]);
+
   const storeName = useMemo(() => Object.fromEntries(stores.map((s) => [s.id, s.name])), [stores]);
 
   const shown = orders.filter((o) => {
     if (filter === "all" || touched.has(o.id)) return true;
-    if (filter === "action") return o.status === "pending_confirmation";
+    if (filter in BY_STATUS) return o.status === BY_STATUS[filter as keyof typeof BY_STATUS];
     return o.riskLevel === filter;
   });
 
-  async function act(id: string, action: "confirm" | "hold" | "cancel") {
+  async function act(id: string, action: Action, trackingNumber?: string) {
     setBusy(id + action);
+    setActError(null);
     const res = await fetch(`/api/admin/orders/${id}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, trackingNumber: trackingNumber || undefined }),
     }).catch(() => null);
     if (res?.ok) {
       const out = await res.json();
       setOrders((prev) =>
-        prev.map((o) => (o.id === id ? { ...o, status: out.status, confirmationStatus: out.confirmationStatus, syncStatus: out.syncing ? "pending" : o.syncStatus } : o)),
+        prev.map((o) => (o.id === id ? { ...o, status: out.status, confirmationStatus: out.confirmationStatus, trackingNumber: out.trackingNumber, syncStatus: out.syncing ? "pending" : o.syncStatus } : o)),
       );
       setTouched((prev) => new Set(prev).add(id));
-    }
+      router.refresh(); // the delivery totals come from the server
+    } else setActError(id);
     setBusy(null);
+  }
+
+  async function toggleEmails(on: boolean) {
+    setEmailsOn(on);
+    const res = await fetch("/api/merchant/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ orderEmails: on }),
+    }).catch(() => null);
+    if (!res?.ok) setEmailsOn(!on);
   }
 
   async function resync(id: string) {
@@ -163,6 +229,22 @@ export function Dashboard({
         </ul>
       </section>
 
+      {stats.byCurrency.length > 0 && (
+        <section data-testid="delivery-stats">
+          <h2 className="mb-3 text-lg font-semibold">{d.delivery}</h2>
+          {stats.byCurrency.map((s) => {
+            const done = s.delivered + s.returned;
+            return (
+              <dl key={s.currency} className="mb-2 grid gap-2 sm:grid-cols-3">
+                <Stat label={d.collected} value={formatMoney(s.collected, s.currency as Currency, lang)} note={d.orderCount(s.delivered)} testId="stat-collected" />
+                <Stat label={d.toCollect} value={formatMoney(s.toCollect, s.currency as Currency, lang)} note={d.orderCount(s.shipped)} testId="stat-to-collect" />
+                <Stat label={d.rate} value={s.deliveredRate === null ? "–" : `${Math.round(s.deliveredRate * 100)}%`} note={done > 0 ? d.rateOf(s.delivered, done) : d.noRate} testId="stat-rate" />
+              </dl>
+            );
+          })}
+        </section>
+      )}
+
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
@@ -170,8 +252,8 @@ export function Dashboard({
             <a href="/api/export/orders?format=csv" className="text-sm text-teal-700 hover:underline" data-testid="dash-export-csv">{d.exportCsv}</a>
             <a href="/api/export/orders?format=xlsx" className="text-sm text-teal-700 hover:underline">{d.exportXlsx}</a>
           </div>
-          <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
-            {(["action", "high", "medium", "low", "all"] as const).map((f) => (
+          <div className="flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+            {(["action", "toShip", "onWay", "high", "medium", "low", "all"] as const).map((f) => (
               <button key={f} type="button" onClick={() => {
                   setFilter(f);
                   setTouched(new Set());
@@ -181,6 +263,15 @@ export function Dashboard({
             ))}
           </div>
         </div>
+
+        {alerts.available ? (
+          <label className="mb-3 flex w-fit items-center gap-2 text-sm">
+            <input type="checkbox" data-testid="order-emails" checked={emailsOn} onChange={(e) => toggleEmails(e.target.checked)} />
+            {d.emailMe(alerts.email)}
+          </label>
+        ) : (
+          <p className="mb-3 text-xs text-zinc-500" data-testid="order-emails-off">{d.emailOff}</p>
+        )}
 
         {shown.length === 0 ? (
           <p className="text-sm text-zinc-500">{d.none}</p>
@@ -199,7 +290,6 @@ export function Dashboard({
               </thead>
               <tbody>
                 {shown.map((o) => {
-                  const final = o.status !== "pending_confirmation" && o.status !== "confirmed";
                   return (
                     <tr key={o.id} className="border-t border-zinc-200 align-top" data-testid={`order-row-${o.id}`}>
                       <td className="p-3">
@@ -236,6 +326,7 @@ export function Dashboard({
                       <td className="p-3" data-testid="confirmation">{d.conf[o.confirmationStatus]}</td>
                       <td className="p-3" data-testid="status">
                         {d.st[o.status] ?? o.status}
+                        {o.trackingNumber && <span className="block text-xs text-zinc-500">{d.tracking}: <bdi className="font-mono">{o.trackingNumber}</bdi></span>}
                         {o.syncStatus !== "none" && (
                           <span
                             data-testid="sync-status"
@@ -252,19 +343,8 @@ export function Dashboard({
                         )}
                       </td>
                       <td className="p-3">
-                        <div className="flex flex-col gap-1">
-                          {(["confirm", "hold", "cancel"] as const).map((a) => (
-                            <button
-                              key={a}
-                              type="button"
-                              disabled={final || busy !== null}
-                              onClick={() => act(o.id, a)}
-                              className={`rounded-md px-2 py-1 text-xs font-semibold disabled:opacity-40 ${a === "confirm" ? "bg-teal-700 text-white" : a === "hold" ? "border border-amber-500 text-amber-800" : "border border-red-300 text-red-700"}`}
-                            >
-                              {d[a]}
-                            </button>
-                          ))}
-                        </div>
+                        <OrderActions order={o} d={d} busy={busy !== null} onAct={(a, tracking) => act(o.id, a, tracking)} />
+                        {actError === o.id && <p className="mt-1 text-xs text-red-700" role="alert">{d.actFailed}</p>}
                       </td>
                     </tr>
                   );
@@ -322,5 +402,45 @@ function NationalAddress({ order, d, onSaved }: { order: OrderItem; d: (typeof L
       <button type="submit" disabled={state === "busy" || !value.trim()} className="rounded-md px-2 py-1 font-semibold text-teal-700 disabled:opacity-40">{d.naSave}</button>
       {(state === "bad" || state === "fail") && <span className="w-full text-red-700" role="alert">{state === "bad" ? d.naBad : d.naFail}</span>}
     </form>
+  );
+}
+
+function Stat({ label, value, note, testId }: { label: string; value: string; note: string; testId: string }) {
+  return (
+    <div className="rounded-xl border border-zinc-200 p-3">
+      <dt className="text-xs text-zinc-500">{label}</dt>
+      <dd className="text-xl font-bold" data-testid={testId}>{value}</dd>
+      <dd className="text-xs text-zinc-500">{note}</dd>
+    </div>
+  );
+}
+
+function OrderActions({ order, d, busy, onAct }: { order: OrderItem; d: (typeof L)["en"] | (typeof L)["ar"]; busy: boolean; onAct: (a: Action, tracking?: string) => void }) {
+  const [tracking, setTracking] = useState("");
+  return (
+    <div className="flex flex-col gap-1">
+      {order.status === "confirmed" && (
+        <input
+          aria-label={d.tracking}
+          placeholder={d.trackingPh}
+          dir="auto"
+          maxLength={60}
+          value={tracking}
+          onChange={(e) => setTracking(e.target.value)}
+          className="w-full rounded-md border border-zinc-300 px-2 py-1 text-xs"
+        />
+      )}
+      {(BUTTONS[order.status] ?? []).map((a) => (
+        <button
+          key={a}
+          type="button"
+          disabled={busy}
+          onClick={() => onAct(a, a === "ship" ? tracking.trim() : undefined)}
+          className={`rounded-md px-2 py-1 text-xs font-semibold disabled:opacity-40 ${actionCls[a]}`}
+        >
+          {d[a]}
+        </button>
+      ))}
+    </div>
   );
 }

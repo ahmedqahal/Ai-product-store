@@ -118,6 +118,7 @@ function orderRow(over: Partial<OrderRow>): OrderRow {
   return {
     id: "ORD-1", storeId: "st", status: "confirmed", paymentMethod: "cod", paymentStatus: "unpaid",
     customerName: "Sara Ahmed", phone: "+966551234567", phoneCountry: "SA", city: "Riyadh", address: "Street 1", nationalAddress: null, variantLabel: null,
+    trackingNumber: null, shippedAt: null, deliveredAt: null, returnedAt: null, alertStatus: "none", alertAttempts: 0,
     tierId: null, variantId: null, qty: 1, currency: "SAR", unitPrice: 10000, subtotal: 10000, discount: 0, shipping: 2500,
     bump: 0, bumpLabel: null, offer: null, isGift: false, giftNote: null, upsellQty: 0, total: 12500, flags: [], locale: "ar",
     visitorId: null, abTestId: null, abArm: null, utmSource: null, utmCampaign: null,

@@ -27,6 +27,7 @@ Recommended or optional:
 | Variable | What it does |
 |---|---|
 | `ANTHROPIC_API_KEY` | Claude writes the store copy. Without it, the offline template is used. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | New-order emails to merchants. Verify your sending domain in Resend first; `EMAIL_FROM` must use it, e.g. `Orders <orders@example.com>`. Without both, no email is sent. |
 | `INTEGRATIONS_KEY` | Seals Shopify, Salla and Zid tokens (`openssl rand -base64 32`). Defaults to a key derived from `BETTER_AUTH_SECRET`. **Changing either one means merchants reconnect.** |
 | `OTP_SECRET` | Hashes COD phone codes. Required once a live OTP provider is set. |
 | `APP_HOSTS` | Extra hosts that serve the builder itself (comma list). |

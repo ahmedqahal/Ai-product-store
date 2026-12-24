@@ -99,6 +99,14 @@ export const orders = sqliteTable(
     externalOrderId: text("external_order_id"),
     syncError: text("sync_error"),
     syncAttempts: integer("sync_attempts").notNull().default(0),
+    /** Delivery follow-up, set by the merchant. */
+    trackingNumber: text("tracking_number"),
+    shippedAt: integer("shipped_at", { mode: "timestamp_ms" }),
+    deliveredAt: integer("delivered_at", { mode: "timestamp_ms" }),
+    returnedAt: integer("returned_at", { mode: "timestamp_ms" }),
+    /** New-order email to the merchant. "none" = email off when the order came in. */
+    alertStatus: text("alert_status", { enum: ["none", "pending", "sent", "failed"] }).notNull().default("none"),
+    alertAttempts: integer("alert_attempts").notNull().default(0),
     /** COD Shield */
     riskScore: integer("risk_score").notNull().default(0),
     riskLevel: text("risk_level", { enum: ["low", "medium", "high"] }).notNull().default("low"),
@@ -215,6 +223,14 @@ export type UserRow = typeof user.$inferSelect;
 export const brandKits = sqliteTable("brand_kits", {
   merchantId: text("merchant_id").primaryKey(),
   kit: text("kit", { mode: "json" }).$type<BrandKit>().notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`),
+});
+
+/** Per-merchant preferences. No row = defaults. */
+export const merchantSettings = sqliteTable("merchant_settings", {
+  merchantId: text("merchant_id").primaryKey(),
+  /** Email the merchant (their sign-in address) about each new order. */
+  orderEmails: integer("order_emails", { mode: "boolean" }).notNull().default(true),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`),
 });
 

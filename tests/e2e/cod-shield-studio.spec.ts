@@ -49,6 +49,17 @@ test("COD OTP order shows up in triage and can be confirmed", async ({ page }) =
   await page.screenshot({ path: "test-results/dashboard.png" });
   await row.getByRole("button", { name: "تأكيد الطلب" }).click();
   await expect(row.getByTestId("confirmation")).toHaveText("مؤكَّد");
+
+  // Ship it with a tracking number, then mark it delivered: the cash counts as collected.
+  await row.getByLabel("رقم التتبع").fill("SMSA-778");
+  await row.getByRole("button", { name: "تم الشحن" }).click();
+  await expect(row.getByTestId("status")).toContainText("SMSA-778");
+  await row.getByRole("button", { name: "تم التسليم والتحصيل" }).click();
+  await expect(row.getByTestId("status")).toContainText("تم التسليم");
+  await expect(page.getByTestId("stat-collected")).not.toHaveText(/^\D*0\D*$/);
+  await page.screenshot({ path: "test-results/dashboard-delivery.png" });
+  await page.goto(`/order/${orderId}`);
+  await expect(page.getByText("تم التسليم. شكرًا لك!")).toBeVisible();
 });
 
 test("risky COD order is flagged high in triage", async ({ page }) => {

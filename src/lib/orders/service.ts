@@ -207,27 +207,67 @@ export function getOrder(db: Db, id: string): OrderRow | undefined {
   return db.select().from(orders).where(eq(orders.id, id)).get();
 }
 
-export const TRIAGE_ACTIONS = ["confirm", "hold", "cancel"] as const;
+export const TRIAGE_ACTIONS = ["confirm", "hold", "cancel", "ship", "deliver", "return", "undo"] as const;
 export type TriageAction = (typeof TRIAGE_ACTIONS)[number];
 
-/** Merchant triage before shipping. Cancelled/shipped orders are final here. */
+type Status = OrderRow["status"];
+
+/** Which steps each status allows. Cancelled is final; delivery steps can be undone one at a time. */
+export const ALLOWED_ACTIONS: Record<Status, readonly TriageAction[]> = {
+  pending_confirmation: ["confirm", "hold", "cancel"],
+  confirmed: ["confirm", "ship", "hold", "cancel"],
+  shipped: ["deliver", "return", "undo"],
+  delivered: ["return", "undo"],
+  returned: ["undo"],
+  cancelled: [],
+};
+
+/** Order fields a step changes. COD cash counts as collected on delivery, and as given back on a later return. */
+function patchFor(order: OrderRow, action: TriageAction, now: Date, trackingNumber?: string): Partial<OrderRow> {
+  switch (action) {
+    case "confirm":
+      return { status: "confirmed", confirmationStatus: "confirmed" };
+    case "hold":
+      return { status: "pending_confirmation", confirmationStatus: "flagged" };
+    case "cancel":
+      return { status: "cancelled" };
+    case "ship":
+      return { status: "shipped", shippedAt: now, trackingNumber: trackingNumber?.trim() || null };
+    case "deliver":
+      return { status: "delivered", deliveredAt: now, paymentStatus: "paid" };
+    case "return":
+      // Refused at the door: nothing was ever paid.
+      return { status: "returned", returnedAt: now, paymentStatus: order.status === "delivered" ? "refunded" : "unpaid" };
+    case "undo":
+      if (order.status === "shipped") return { status: "confirmed", shippedAt: null, trackingNumber: null };
+      if (order.status === "returned" && order.deliveredAt) return { status: "delivered", returnedAt: null, paymentStatus: "paid" };
+      return { status: "shipped", deliveredAt: null, returnedAt: null, paymentStatus: "unpaid" };
+  }
+}
+
+/** Move an order one step: confirm, hold or cancel before shipping, then ship, deliver or return. */
 export function triageOrder(
   db: Db,
   id: string,
   action: TriageAction,
   merchantId: string,
+  opts: { trackingNumber?: string; now?: Date } = {},
 ): OrderRow | { error: "not_found" | "not_allowed" } {
   const order = getOrder(db, id);
   // Another merchant's order looks exactly like a missing one.
   if (!order || !ownsStore(db, order.storeId, merchantId)) return { error: "not_found" };
-  if (order.status !== "pending_confirmation" && order.status !== "confirmed") return { error: "not_allowed" };
-  const patch =
-    action === "confirm"
-      ? { status: "confirmed" as const, confirmationStatus: "confirmed" as const }
-      : action === "hold"
-        ? { status: "pending_confirmation" as const, confirmationStatus: "flagged" as const }
-        : { status: "cancelled" as const };
-  return db.update(orders).set({ ...patch, updatedAt: new Date() }).where(eq(orders.id, id)).returning().get()!;
+  if (!ALLOWED_ACTIONS[order.status].includes(action)) return { error: "not_allowed" };
+  const now = opts.now ?? new Date();
+  const patch = patchFor(order, action, now, opts.trackingNumber);
+  // The status check in WHERE stops two open tabs from applying a step twice.
+  return (
+    db
+      .update(orders)
+      .set({ ...patch, updatedAt: now })
+      .where(and(eq(orders.id, id), eq(orders.status, order.status)))
+      .returning()
+      .get() ?? { error: "not_allowed" }
+  );
 }
 
 /** The merchant adds or fixes the national address, e.g. after calling the customer. Empty clears it. */
