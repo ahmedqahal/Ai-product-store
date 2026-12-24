@@ -75,6 +75,8 @@ Everything is off until the merchant turns it on in the editor's **Offers, Shipp
 - **Imported images** from a product link are now copied into our storage (same SSRF guards as the page import); if that fails the link is kept.
 - APIs: `POST /api/stores/:id/media` (`{action:"enhance"|"scene"}`; only photos already in that merchant's store; 60 jobs per hour per merchant), `GET`/`PUT /api/brand-kit`.
 
+**Fast photos** (`src/lib/media/sizes.ts`, `resize.ts`): the store asks for the width the phone needs (`/media/<file>?w=160|480|750|1080|1600`) and gets a WebP copy, made on first request and kept in `<UPLOAD_DIR>/sized`. Originals are never changed, and that folder is safe to delete. Photos on other hosts are used as they are.
+
 ## Growth, pixels & domain (Phase 5)
 
 All in the editor's **Growth, Domain & Platforms** tab (`src/components/editor/GrowthPanel.tsx`, `GET/POST /api/stores/:id/growth`).
