@@ -35,7 +35,7 @@ export function returnPoints(locale: Locale, seller: SellerProfile, saudi: boole
  * the options this store has switched on. A returns section appears only once
  * the merchant has stated a policy.
  */
-export function policySections(bp: StoreBlueprint, seller: SellerProfile | null, opts: { syncPlatform?: keyof typeof PLATFORM_NAMES | null } = {}): PolicySection[] {
+export function policySections(bp: StoreBlueprint, seller: SellerProfile | null, opts: { syncPlatform?: keyof typeof PLATFORM_NAMES | null; serverAds?: (keyof typeof PIXEL_NAMES)[] } = {}): PolicySection[] {
   const ar = bp.locale === "ar";
   const x = SELLER_TEXT[bp.locale];
   const out: PolicySection[] = [];
@@ -79,6 +79,14 @@ export function policySections(bp: StoreBlueprint, seller: SellerProfile | null,
             bp.growth.consent.required
               ? ar ? `إذا وافقت، نستخدم أدوات قياس الإعلانات من: ${pixels.join(sep)}.` : `If you agree, we use ad measurement tools from: ${pixels.join(sep)}.`
               : ar ? `نستخدم أدوات قياس الإعلانات من: ${pixels.join(sep)}.` : `We use ad measurement tools from: ${pixels.join(sep)}.`,
+          ]
+        : []),
+      ...(opts.serverAds?.length
+        ? [
+            ((names: string) =>
+              bp.growth.consent.required
+                ? ar ? `وعند الطلب، إذا وافقت، نرسل إلى ${names} قيمة الطلب ورقم جوالك بصيغة مشفّرة (Hash) وعنوان الإنترنت (IP) ونوع متصفحك لقياس الإعلان.` : `If you agree, when you order we also send ${names} the order value, your phone number in hashed form, your IP address and browser type, to measure the ad.`
+                : ar ? `وعند الطلب نرسل إلى ${names} قيمة الطلب ورقم جوالك بصيغة مشفّرة (Hash) وعنوان الإنترنت (IP) ونوع متصفحك لقياس الإعلان.` : `When you order, we also send ${names} the order value, your phone number in hashed form, your IP address and browser type, to measure the ad.`)(opts.serverAds.map((k) => PIXEL_NAMES[k]).join(sep)),
           ]
         : []),
       ...(privacyContact ? [ar ? `لطلب نسخة من بياناتك أو تصحيحها أو حذفها، تواصل معنا: \u2068${privacyContact}\u2069` : `To get a copy of your data, correct it or ask us to delete it, contact us: ${privacyContact}`] : []),

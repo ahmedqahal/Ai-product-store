@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 import type { SellerProfile } from "@/lib/seller/schema";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import type { StudioResult } from "@/lib/studio/schema";
@@ -282,6 +282,42 @@ export const webhookDeliveries = sqliteTable(
   },
   (t) => [index("webhook_store_idx").on(t.storeId, t.createdAt), index("webhook_due_idx").on(t.status, t.nextAttemptAt)],
 );
+
+export type AdPlatform = "meta" | "tiktok" | "snap";
+
+/** Access tokens for sending orders to ad platforms from the server. Sealed like platform tokens. */
+export const adTokens = sqliteTable(
+  "ad_tokens",
+  {
+    merchantId: text("merchant_id").notNull(),
+    platform: text("platform", { enum: ["meta", "tiktok", "snap"] }).notNull(),
+    pixelId: text("pixel_id").notNull(),
+    token: text("token").notNull(),
+    lastOkAt: integer("last_ok_at", { mode: "timestamp_ms" }),
+    lastError: text("last_error"),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.merchantId, t.platform, t.pixelId] })],
+);
+
+/** Orders waiting to go to an ad platform. The payload is wiped once sent or given up. */
+export const adEvents = sqliteTable(
+  "ad_events",
+  {
+    id: text("id").primaryKey(),
+    merchantId: text("merchant_id").notNull(),
+    orderId: text("order_id").notNull().references(() => orders.id),
+    platform: text("platform", { enum: ["meta", "tiktok", "snap"] }).notNull(),
+    pixelId: text("pixel_id").notNull(),
+    payload: text("payload", { mode: "json" }).$type<Record<string, unknown>>(),
+    status: text("status", { enum: ["pending", "sent", "failed"] }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("ad_events_order_uq").on(t.orderId, t.platform), index("ad_events_due_idx").on(t.status, t.nextAttemptAt)],
+);
+export type AdEventRow = typeof adEvents.$inferSelect;
 
 /** Custom domains. Only verified ones (DNS TXT token) are served. */
 export const domains = sqliteTable(

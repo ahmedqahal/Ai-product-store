@@ -4,6 +4,7 @@ import { merchantOr401 } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { abResults, funnel } from "@/lib/growth/funnel";
 import { addDomain, cnameTarget, listDomains, removeDomain, rootDomain, setSubdomain, verifyDomain, VERIFY_PREFIX } from "@/lib/growth/domains";
+import { adStatus, AD_PLATFORMS, removeAdToken, saveAdToken } from "@/lib/growth/ad-events";
 import { activeVariant } from "@/lib/growth/storefront";
 import { deliverDue, enqueue, ensureSecret, recentDeliveries, rotateSecret } from "@/lib/growth/webhooks";
 import { rateLimit } from "@/lib/guard/rate-limit";
@@ -26,6 +27,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/stores/[id]/grow
     otherStores: listStores(db, auth.merchant.id)
       .filter((s) => s.id !== id)
       .map((s) => ({ id: s.id, name: (s.published ?? s.draft).product.name, published: Boolean(s.published) })),
+    ads: adStatus(db, auth.merchant.id, store.draft),
     webhook: { secret: ensureSecret(db, store), deliveries: recentDeliveries(db, id) },
     address: { slug: store.slug, subdomain: store.subdomain, rootDomain: rootDomain(), cnameTarget: cnameTarget(), verifyPrefix: VERIFY_PREFIX },
     domains: listDomains(db, id).map((d) => ({ domain: d.domain, token: d.token, verified: Boolean(d.verifiedAt), lastCheckError: d.lastCheckError })),
@@ -39,6 +41,8 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("remove_domain"), domain: z.string().max(260) }),
   z.object({ action: z.literal("webhook_test") }),
   z.object({ action: z.literal("webhook_rotate") }),
+  /** null removes it. Kept with the pixel ID it belongs to. */
+  z.object({ action: z.literal("ad_token"), platform: z.enum(AD_PLATFORMS), token: z.string().trim().min(10).max(1000).regex(/^[\x21-\x7e]+$/).nullable() }),
 ]);
 
 export async function POST(req: Request, ctx: RouteContext<"/api/stores/[id]/growth">) {
@@ -75,6 +79,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/stores/[id]/gro
       if (!deliveryId) return problem(422, "no_webhook_url");
       after(() => deliverDue(db).catch((e) => console.error("[webhooks]", e)));
       return json({ deliveryId }, 202);
+    }
+    case "ad_token": {
+      const pixelId = store.draft.growth.pixels[a.platform];
+      if (!pixelId) return problem(422, "no_pixel_id");
+      if (a.token) saveAdToken(db, auth.merchant.id, a.platform, pixelId, a.token);
+      else removeAdToken(db, auth.merchant.id, a.platform, pixelId);
+      return json({ on: Boolean(a.token) });
     }
     case "webhook_rotate":
       return json({ secret: rotateSecret(db, id) });

@@ -1,11 +1,15 @@
 import { after } from "next/server";
 import { deliverDue, notifyOrder, startRetryTimer } from "@/lib/growth/webhooks";
+import { AdContext, queueAdEvents, sendDueAdEvents, startAdTimer } from "@/lib/growth/ad-events";
 import { getDb } from "@/lib/db/client";
 import { clientIp, rateLimit } from "@/lib/guard/rate-limit";
 import { json, problem, readJson } from "@/lib/http/json";
 import { CodOrderInput, IdempotencyKey, createCodOrder } from "@/lib/orders/service";
 import { queueOrderAlert, sendDueAlerts, startAlertTimer } from "@/lib/notify/order-alerts";
 import { getPaymentAdapter } from "@/lib/payments/adapter";
+
+/** `ads` is there only when the shopper allows ad measurement. A malformed one never blocks an order. */
+const OrderBody = CodOrderInput.extend({ ads: AdContext.nullish().catch(null) });
 
 /**
  * COD checkout. Requires an `Idempotency-Key` header (one per checkout
@@ -19,7 +23,7 @@ export async function POST(req: Request) {
   const key = IdempotencyKey.safeParse(req.headers.get("idempotency-key"));
   if (!key.success) return problem(400, "missing_idempotency_key");
 
-  const body = await readJson(req, CodOrderInput, 8_000);
+  const body = await readJson(req, OrderBody, 10_000);
   if (!body.ok) return body.res;
 
   const result = createCodOrder(getDb(), body.data, key.data);
@@ -27,6 +31,10 @@ export async function POST(req: Request) {
 
   if (result.kind === "created") {
     sendWebhook(result.order);
+    if (queueAdEvents(getDb(), result.order, body.data.ads, { ip: clientIp(req.headers), userAgent: req.headers.get("user-agent") ?? "" })) {
+      startAdTimer(getDb);
+      after(() => sendDueAdEvents(getDb()).catch((e) => console.error("[ads]", e instanceof Error ? e.message : "error")));
+    }
     if (queueOrderAlert(getDb(), result.order)) {
       startAlertTimer(getDb);
       after(() => sendDueAlerts(getDb()).catch((e) => console.error("[alerts]", e)));
