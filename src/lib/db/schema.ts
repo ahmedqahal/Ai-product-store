@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { SellerProfile } from "@/lib/seller/schema";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import type { StudioResult } from "@/lib/studio/schema";
 import type { BrandKit } from "@/lib/brand/schema";
@@ -231,6 +232,8 @@ export const merchantSettings = sqliteTable("merchant_settings", {
   merchantId: text("merchant_id").primaryKey(),
   /** Email the merchant (their sign-in address) about each new order. */
   orderEmails: integer("order_emails", { mode: "boolean" }).notNull().default(true),
+  /** Business details and return policy shown on every store (lib/seller/schema.ts). */
+  seller: text("seller", { mode: "json" }).$type<SellerProfile>(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch() * 1000)`),
 });
 

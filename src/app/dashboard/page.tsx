@@ -7,6 +7,8 @@ import { emailConfigured } from "@/lib/notify/email";
 import { orderEmailsOn } from "@/lib/notify/order-alerts";
 import { deliveryStats } from "@/lib/orders/delivery-stats";
 import { listRecentOrders } from "@/lib/orders/service";
+import { getSeller } from "@/lib/seller/repo";
+import { missingSellerDetails } from "@/lib/seller/schema";
 import { listStores } from "@/lib/stores/repo";
 
 async function DashboardLoader() {
@@ -50,6 +52,7 @@ async function DashboardLoader() {
       stores={stores}
       orders={orders}
       stats={deliveryStats(db, merchant.id)}
+      missingDetails={missingSellerDetails(getSeller(db, merchant.id))}
       alerts={{ email: merchant.email, available: emailConfigured() && Boolean(merchant.email), on: orderEmailsOn(db, merchant.id) }}
       merchant={{ name: merchant.name, contact: merchant.phoneNumber ?? merchant.email }}
     />

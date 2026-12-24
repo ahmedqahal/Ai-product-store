@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Editor } from "@/components/editor/Editor";
 import { getDb } from "@/lib/db/client";
 import { requireMerchant } from "@/lib/auth/session";
+import { getSeller } from "@/lib/seller/repo";
 import { getOwnedStore } from "@/lib/stores/repo";
 
 async function EditorLoader({ params }: { params: PageProps<"/editor/[id]">["params"] }) {
@@ -20,6 +21,7 @@ async function EditorLoader({ params }: { params: PageProps<"/editor/[id]">["par
       initiallyPublished={Boolean(store.publishedAt)}
       aiProvider={store.aiProvider ?? "mock"}
       initialStudio={store.studio ?? null}
+      seller={getSeller(getDb(), merchant.id)}
     />
   );
 }

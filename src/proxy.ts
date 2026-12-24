@@ -43,7 +43,7 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/", "/s/:path*", "/create", "/editor/:path*", "/dashboard/:path*", "/integrations/:path*", "/brand",
-    "/api/stores/:path*", "/api/uploads", "/api/admin/:path*", "/api/studio/:path*", "/api/brand-kit", "/api/export/:path*", "/api/integrations/:path*",
+    "/", "/s/:path*", "/create", "/editor/:path*", "/dashboard/:path*", "/integrations/:path*", "/brand", "/business",
+    "/api/stores/:path*", "/api/uploads", "/api/admin/:path*", "/api/studio/:path*", "/api/brand-kit", "/api/merchant/:path*", "/api/export/:path*", "/api/integrations/:path*",
   ],
 };

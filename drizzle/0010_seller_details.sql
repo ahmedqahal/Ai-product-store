@@ -1,0 +1,1 @@
+ALTER TABLE `merchant_settings` ADD `seller` text;

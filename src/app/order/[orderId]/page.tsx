@@ -6,6 +6,8 @@ import { getDb } from "@/lib/db/client";
 import { getStore } from "@/lib/stores/repo";
 import { getOrder, upsellAvailable, upsellOffer } from "@/lib/orders/service";
 import { Upsell } from "@/components/store/Upsell";
+import { SellerFooter } from "@/components/store/SellerFooter";
+import { getSeller } from "@/lib/seller/repo";
 import { PurchasePixel } from "@/components/store/tracking";
 import { fromMinor } from "@/lib/money";
 import { dirOf, t } from "@/lib/i18n/dict";
@@ -86,6 +88,7 @@ async function Receipt({ params }: { params: PageProps<"/order/[orderId]">["para
       <Link href={`/s/${store.slug}`} className="text-center font-semibold text-brand underline-offset-4 hover:underline">
         {d.order.backToStore}
       </Link>
+      {live && <SellerFooter bp={live} slug={store.slug} mode="live" seller={getSeller(db, store.merchantId)} />}
     </main>
   );
 }

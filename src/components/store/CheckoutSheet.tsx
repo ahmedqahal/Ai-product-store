@@ -6,9 +6,11 @@ import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { t } from "@/lib/i18n/dict";
 import { computeTotals, formatMoney, toMinor } from "@/lib/money";
 import { normalizePhone } from "@/lib/orders/phone";
+import type { SellerProfile } from "@/lib/seller/schema";
 import { findVariant, shopVariants } from "@/lib/blueprint/variants";
 import { nationalAddressMode, normalizeNationalAddress } from "@/lib/orders/national-address";
 import { Icon } from "./icons";
+import { PolicyNote } from "./SellerFooter";
 import { VariantPicker } from "./VariantPicker";
 import { FreeShippingBar, WhatsAppButton } from "./offers";
 import type { StoreMode } from "./StoreView";
@@ -18,6 +20,7 @@ type Props = {
   bp: StoreBlueprint;
   slug: string;
   mode: StoreMode;
+  seller: SellerProfile | null;
   variantId: string | null;
   onVariant: (id: string) => void;
   tierId: string | null;
@@ -27,7 +30,7 @@ type Props = {
 };
 
 /** COD checkout drawer. One idempotency key per opened sheet, reused on retries. */
-export function CheckoutSheet({ bp, slug, mode, variantId, onVariant, tierId, qty, offer, onClose }: Props) {
+export function CheckoutSheet({ bp, slug, mode, seller, variantId, onVariant, tierId, qty, offer, onClose }: Props) {
   const d = t(bp.locale).store;
   const router = useRouter();
   const idemKey = useRef(`ck_${crypto.randomUUID()}`);
@@ -297,6 +300,7 @@ export function CheckoutSheet({ bp, slug, mode, variantId, onVariant, tierId, qt
 
           {errors.form && <p className="text-sm text-red-600" role="alert">{errors.form}</p>}
 
+          <PolicyNote bp={bp} slug={slug} mode={mode} seller={seller} />
           <button type="submit" disabled={busy || preview || (Boolean(otp) && otp?.phone === form.phone && code.length < 6)} className="mt-1 w-full rounded-xl bg-brand px-6 py-4 text-lg font-bold text-white disabled:opacity-60">
             {busy ? d.placing : otpOn && !(otp && otp.phone === form.phone) ? d.sendCode : otpOn ? d.otpVerify : d.placeOrder}
           </button>
