@@ -71,6 +71,13 @@
       "when": 1797902497681,
       "tag": "0009_delivery_and_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798153102230,
+      "tag": "0010_seller_details",
+      "breakpoints": true
     }
   ]
 }

@@ -45,6 +45,13 @@ APIs: `POST /api/stores` (generate), `GET/PATCH /api/stores/:id`, `POST /api/sto
 - **The dashboard refreshes itself** every 30 seconds while it's open, and the tab title counts orders waiting for confirmation.
 - Delivery steps are entered by hand. They aren't read from the courier or sent to Shopify, Salla or Zid.
 
+## Seller details & policies
+
+- **`/business`**: the merchant sets their name, commercial registration and VAT numbers, address, phone, email and return policy once. Every published store shows them in the footer, beside the order button and on `/s/<slug>/policies`. The dashboard lists what is still missing.
+- **Nothing is invented**: empty fields aren't shown, and no return policy is published until the merchant switches it on. The form shows the exact lines shoppers will read. The shortest period is 7 days.
+- **The privacy section is generated** (`src/lib/seller/policies.ts`) from what the store really does: the fields its checkout asks for, ad pixels that are on, and the platform orders are copied to. If you add a new data use, add it there.
+- **Not covered:** orders are kept until someone deletes them; there is no automatic deletion yet. Have a Saudi lawyer read the texts before launch.
+
 ## Offers & shipping (Phase 2)
 
 Everything is off until the merchant turns it on in the editor's **Offers, Shipping & COD** tab. All prices are computed on the server by `computeTotals` (`src/lib/money.ts`); the storefront runs the same function, so the shopper sees what the server charges.

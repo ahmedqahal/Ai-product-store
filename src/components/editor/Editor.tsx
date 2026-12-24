@@ -7,6 +7,7 @@ import { StoreView } from "@/components/store/StoreView";
 import { switchLayout } from "@/lib/blueprint/build";
 import { CURRENCIES, type Currency, type Sections, type StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
+import type { SellerProfile } from "@/lib/seller/schema";
 import type { StudioResult } from "@/lib/studio/schema";
 import { BrandKitBar } from "./BrandKitBar";
 import { GrowthPanel } from "./GrowthPanel";
@@ -24,10 +25,11 @@ type Props = {
   initiallyPublished: boolean;
   aiProvider: string;
   initialStudio: StudioResult | null;
+  seller: SellerProfile | null;
 };
 
 /** Split-screen editor: settings in 3 collapsible tabs, live preview beside them. */
-export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProvider, initialStudio }: Props) {
+export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProvider, initialStudio, seller }: Props) {
   const [bp, setBp] = useState(initialDraft);
   const [save, setSave] = useState<SaveState>("saved");
   const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
@@ -339,7 +341,7 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
             className={`overflow-y-auto overflow-x-hidden bg-white shadow-xl transition-all ${device === "mobile" ? "h-[780px] w-[390px] rounded-[2rem] border-8 border-zinc-900" : "h-full w-full rounded-xl"}`}
             data-testid="preview"
           >
-            <StoreView bp={bp} slug={slug} mode="preview" />
+            <StoreView bp={bp} slug={slug} mode="preview" seller={seller} />
           </div>
         </section>
       </div>

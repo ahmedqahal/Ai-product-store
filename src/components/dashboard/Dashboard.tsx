@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
+import type { SellerField } from "@/lib/seller/schema";
 import type { Currency, Locale } from "@/lib/blueprint/schema";
 import type { DeliveryStats } from "@/lib/orders/delivery-stats";
 import { FLAG_LABELS, type RiskFlag } from "@/lib/cod-shield/score";
@@ -40,7 +41,8 @@ type OrderItem = {
 
 const L = {
   en: {
-    title: "Dashboard", stores: "Stores", orders: "COD orders", create: "+ New store", brand: "Brand kit", exportCsv: "Export CSV", exportXlsx: "Export Excel", edit: "Edit", view: "View", draft: "Draft",
+    title: "Dashboard", stores: "Stores", orders: "COD orders", create: "+ New store", brand: "Brand kit", business: "Business details",
+    missing: (f: SellerField[]) => `Your published stores don't show: ${f.map((k) => ({ name: "seller name", crNumber: "commercial registration number", address: "address", contact: "phone or email", returns: "return policy" })[k]).join(", ")}.`, addDetails: "Add them", exportCsv: "Export CSV", exportXlsx: "Export Excel", edit: "Edit", view: "View", draft: "Draft",
     all: "All", high: "High risk", medium: "Medium", low: "Low", needsAction: "Needs action",
     risk: "Risk", customer: "Customer", total: "Total", confirmation: "Confirmation", status: "Status", actions: "Actions",
     signOut: "Sign out", confirm: "Mark confirmed", hold: "Flag / hold", cancel: "Cancel", ship: "Mark shipped", deliver: "Delivered, cash collected", return: "Returned / refused", undo: "Undo last step", toShip: "To ship", onWay: "On the way", tracking: "Tracking number", trackingPh: "Tracking no. (optional)", actFailed: "That didn't work. Refresh and try again.",
@@ -54,7 +56,8 @@ const L = {
     sync: { none: "", pending: "Sending…", synced: "In platform", failed: "Sync failed", needs_setup: "Sync needs setup" } as Record<string, string>,
   },
   ar: {
-    title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", brand: "هوية العلامة", exportCsv: "تصدير CSV", exportXlsx: "تصدير Excel", edit: "تعديل", view: "عرض", draft: "مسودة",
+    title: "لوحة التحكم", stores: "المتاجر", orders: "طلبات الدفع عند الاستلام", create: "+ متجر جديد", brand: "هوية العلامة", business: "بيانات النشاط",
+    missing: (f: SellerField[]) => `متاجرك المنشورة لا تعرض: ${f.map((k) => ({ name: "اسم البائع", crNumber: "رقم السجل التجاري", address: "العنوان", contact: "الهاتف أو البريد", returns: "سياسة الاسترجاع" })[k]).join("، ")}.`, addDetails: "أضفها الآن", exportCsv: "تصدير CSV", exportXlsx: "تصدير Excel", edit: "تعديل", view: "عرض", draft: "مسودة",
     all: "الكل", high: "خطورة عالية", medium: "متوسطة", low: "منخفضة", needsAction: "تحتاج إجراء",
     risk: "الخطورة", customer: "العميل", total: "الإجمالي", confirmation: "التأكيد", status: "الحالة", actions: "إجراءات",
     signOut: "تسجيل الخروج", confirm: "تأكيد الطلب", hold: "تعليق / تمييز", cancel: "إلغاء", ship: "تم الشحن", deliver: "تم التسليم والتحصيل", return: "مرتجع / مرفوض", undo: "تراجع عن آخر خطوة", toShip: "جاهزة للشحن", onWay: "في الطريق", tracking: "رقم التتبع", trackingPh: "رقم التتبع (اختياري)", actFailed: "لم ينجح ذلك. حدّث الصفحة وحاول مرة أخرى.",
@@ -99,6 +102,7 @@ export function Dashboard({
   orders: initial,
   stats,
   alerts,
+  missingDetails,
   merchant,
 }: {
   stores: StoreItem[];
@@ -106,6 +110,8 @@ export function Dashboard({
   stats: DeliveryStats;
   /** New-order emails: where they go, whether the server can send, and the merchant's choice. */
   alerts: { email: string; available: boolean; on: boolean };
+  /** Seller details shoppers can't see yet. */
+  missingDetails: SellerField[];
   merchant: { name: string; contact: string };
 }) {
   const router = useRouter();
@@ -205,11 +211,18 @@ export function Dashboard({
           <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm">
             {lang === "ar" ? "English" : "العربية"}
           </button>
+          <Link href="/business" className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm" data-testid="business-link">{d.business}</Link>
           <Link href="/brand" className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm" data-testid="brand-link">{d.brand}</Link>
           <Link href="/integrations" className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm" data-testid="integrations-link">{d.integrations}</Link>
           <Link href="/create" className="rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white">{d.create}</Link>
         </div>
       </header>
+
+      {missingDetails.length > 0 && stores.some((s) => s.published) && (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="missing-details">
+          {d.missing(missingDetails)} <Link href="/business" className="font-semibold underline underline-offset-2">{d.addDetails}</Link>
+        </p>
+      )}
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">{d.stores}</h2>

@@ -5,11 +5,13 @@ import { useMemo, useState, type CSSProperties } from "react";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
 import { findVariant, priceOf, shopVariants } from "@/lib/blueprint/variants";
+import type { SellerProfile } from "@/lib/seller/schema";
 import { computeTotals, formatAmount, formatMoney } from "@/lib/money";
 import { BeforeAfter } from "@/components/media/BeforeAfter";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { TrackingProvider, useTracking, type TrackingInfo } from "./tracking";
 import { Icon } from "./icons";
+import { SellerFooter } from "./SellerFooter";
 import { VariantPicker } from "./VariantPicker";
 import { Countdown, ExitOffer, FreeShippingBar, LowStock, RecentOrderToast, WhatsAppButton } from "./offers";
 
@@ -23,15 +25,15 @@ const radius = { none: "rounded-none", md: "rounded-lg", xl: "rounded-2xl" } as 
  * Layout uses container queries (@container), not viewport breakpoints, so
  * the editor's mobile/desktop preview frames lay out like real devices.
  */
-export function StoreView({ bp, slug, mode, tracking }: { bp: StoreBlueprint; slug: string; mode: StoreMode; tracking?: TrackingInfo }) {
+export function StoreView({ bp, slug, mode, seller, tracking }: { bp: StoreBlueprint; slug: string; mode: StoreMode; seller: SellerProfile | null; tracking?: TrackingInfo }) {
   return (
     <TrackingProvider bp={bp} slug={slug} live={mode === "live"} info={tracking}>
-      <StoreBody bp={bp} slug={slug} mode={mode} />
+      <StoreBody bp={bp} slug={slug} mode={mode} seller={seller} />
     </TrackingProvider>
   );
 }
 
-function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode: StoreMode }) {
+function StoreBody({ bp, slug, mode, seller }: { bp: StoreBlueprint; slug: string; mode: StoreMode; seller: SellerProfile | null }) {
   const track = useTracking();
   const d = t(bp.locale);
   const s = bp.sections;
@@ -331,7 +333,7 @@ function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode:
         <p className="px-4 py-6 text-center text-sm text-zinc-500">{bp.copy.guaranteeLine}</p>
       )}
 
-      <footer className="px-4 pb-28 pt-6 text-center text-xs text-zinc-400 @3xl:pb-8">© {bp.product.name}</footer>
+      <SellerFooter bp={bp} slug={slug} mode={mode} seller={seller} />
 
       {/* Mobile sticky Purchasing Button */}
       <div className="sticky bottom-0 z-20 border-t border-zinc-200 bg-white/95 p-3 backdrop-blur @3xl:hidden">
@@ -341,7 +343,7 @@ function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode:
       </div>
 
       {checkoutOpen && (
-        <CheckoutSheet bp={bp} slug={slug} mode={mode} variantId={variantId} onVariant={setVariantId} tierId={activeTier?.id ?? null} qty={qty} offer={offer} onClose={() => setCheckoutOpen(false)} />
+        <CheckoutSheet bp={bp} slug={slug} mode={mode} seller={seller} variantId={variantId} onVariant={setVariantId} tierId={activeTier?.id ?? null} qty={qty} offer={offer} onClose={() => setCheckoutOpen(false)} />
       )}
 
       <RecentOrderToast bp={bp} slug={slug} mode={mode} />
