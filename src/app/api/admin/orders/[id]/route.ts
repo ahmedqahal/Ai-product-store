@@ -4,21 +4,27 @@ import { z } from "zod";
 import { merchantOr401 } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { json, problem, readJson } from "@/lib/http/json";
-import { TRIAGE_ACTIONS, triageOrder } from "@/lib/orders/service";
+import { TRIAGE_ACTIONS, setNationalAddress, triageOrder } from "@/lib/orders/service";
 import { getStore } from "@/lib/stores/repo";
 import { syncOrder, wantsSync } from "@/lib/integrations/sync";
 
-const Body = z.object({ action: z.enum(TRIAGE_ACTIONS) });
+const Body = z.union([
+  z.object({ action: z.enum(TRIAGE_ACTIONS) }),
+  z.object({ action: z.literal("national_address"), value: z.string().max(20) }),
+]);
 
-/** Merchant triage: confirm / hold / cancel a COD order before shipping. */
+/** Merchant triage: confirm / hold / cancel a COD order before shipping, or fill in its national address. */
 export async function POST(req: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
   const auth = await merchantOr401(req);
   if ("res" in auth) return auth.res;
   const { id } = await ctx.params;
   const body = await readJson(req, Body, 500);
   if (!body.ok) return body.res;
-  const out = triageOrder(getDb(), id, body.data.action, auth.merchant.id);
-  if ("error" in out) return problem(out.error === "not_found" ? 404 : 409, out.error);
+  const out =
+    body.data.action === "national_address"
+      ? setNationalAddress(getDb(), id, body.data.value, auth.merchant.id)
+      : triageOrder(getDb(), id, body.data.action, auth.merchant.id);
+  if ("error" in out) return problem(out.error === "not_found" ? 404 : out.error === "invalid_national_address" ? 422 : 409, out.error);
   const db = getDb();
   if (notifyOrder(db, out.storeId, "order.updated", out)) {
     startRetryTimer(getDb);
@@ -28,5 +34,5 @@ export async function POST(req: Request, ctx: RouteContext<"/api/admin/orders/[i
   const store = getStore(db, out.storeId);
   const sync = body.data.action === "confirm" && out.syncStatus !== "synced" && store && wantsSync(store);
   if (sync) after(() => syncOrder(db, out.id).catch((e) => console.error("[integrations] sync", e)));
-  return json({ id: out.id, status: out.status, confirmationStatus: out.confirmationStatus, syncing: Boolean(sync) });
+  return json({ id: out.id, status: out.status, confirmationStatus: out.confirmationStatus, nationalAddress: out.nationalAddress, syncing: Boolean(sync) });
 }

@@ -6,6 +6,8 @@ import type { Db } from "@/lib/db/client";
 import { idempotencyKeys, orders, otpChallenges, stores, type OrderRow } from "@/lib/db/schema";
 import { CURRENCY_COUNTRY, scoreCodOrder } from "@/lib/cod-shield/score";
 import { findUsableChallenge } from "@/lib/cod-shield/otp";
+import { findVariant, shopVariants } from "@/lib/blueprint/variants";
+import { nationalAddressMode, normalizeNationalAddress } from "./national-address";
 import { computeTotals, findCityRule, toMinor } from "@/lib/money";
 import { getStoreBySlug } from "@/lib/stores/repo";
 import { verifyAttribution } from "@/lib/growth/storefront";
@@ -38,6 +40,7 @@ export const CodOrderInput = z.object({
     phone: z.string().trim().min(6).max(24),
     city: z.string().trim().min(2).max(60),
     address: z.string().trim().min(3).max(300),
+    nationalAddress: z.string().trim().max(20).nullish(),
   }),
 });
 export type CodOrderInput = z.infer<typeof CodOrderInput>;
@@ -55,6 +58,7 @@ function hashRequest(input: CodOrderInput): string {
     input.slug, input.tierId ?? null, input.qty ?? null, input.variantId ?? null,
     input.customer.name, input.customer.phone, input.customer.city, input.customer.address,
     input.otpChallengeId ?? null, input.bump ?? false, input.offer ?? null, input.gift?.note ?? null,
+    input.customer.nationalAddress ?? null,
   ]);
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -85,9 +89,17 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
   const phone = normalizePhone(input.customer.phone, country);
   if (!phone.ok) return { kind: "error", status: 422, code: "invalid_phone" };
 
-  if (input.variantId && bp.product.variants.length && !bp.product.variants.some((v) => v.id === input.variantId)) {
-    return { kind: "error", status: 422, code: "invalid_variant" };
+  // A store with colours/sizes never takes an order without knowing which one to ship.
+  const variant = findVariant(bp, input.variantId);
+  if (!variant && shopVariants(bp).length) {
+    return { kind: "error", status: 422, code: input.variantId ? "invalid_variant" : "variant_required" };
   }
+
+  const naMode = nationalAddressMode(bp);
+  const naRaw = naMode === "off" ? "" : (input.customer.nationalAddress ?? "").trim();
+  const nationalAddress = naRaw ? normalizeNationalAddress(naRaw) : null;
+  if (naRaw && !nationalAddress) return { kind: "error", status: 422, code: "invalid_national_address" };
+  if (naMode === "required" && !nationalAddress) return { kind: "error", status: 422, code: "national_address_required" };
 
   // COD Shield: phone verification gate.
   const otpEnabled = bp.checkout.codOtp.enabled;
@@ -99,7 +111,7 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
   }
 
   if (input.offer === "exit" && !bp.offers.exitIntent.enabled) return { kind: "error", status: 422, code: "offer_unavailable" };
-  const totals = computeTotals(bp, { tierId: input.tierId, qty: input.qty, city: input.customer.city, bump: input.bump, offer: input.offer });
+  const totals = computeTotals(bp, { variantId: variant?.id, tierId: input.tierId, qty: input.qty, city: input.customer.city, bump: input.bump, offer: input.offer });
   const isGift = Boolean(input.gift) && bp.offers.gift.enabled;
 
   const since = new Date(Date.now() - 24 * 60 * 60_000);
@@ -142,8 +154,10 @@ export function createCodOrder(db: Db, input: CodOrderInput, idemKey: string): C
           phoneCountry: phone.country,
           city: input.customer.city,
           address: input.customer.address,
+          nationalAddress,
           tierId: totals.tierId,
-          variantId: input.variantId ?? null,
+          variantId: variant?.id ?? null,
+          variantLabel: variant?.label ?? null,
           qty: totals.qty,
           currency: totals.currency,
           unitPrice: totals.unitPrice,
@@ -214,6 +228,21 @@ export function triageOrder(
         ? { status: "pending_confirmation" as const, confirmationStatus: "flagged" as const }
         : { status: "cancelled" as const };
   return db.update(orders).set({ ...patch, updatedAt: new Date() }).where(eq(orders.id, id)).returning().get()!;
+}
+
+/** The merchant adds or fixes the national address, e.g. after calling the customer. Empty clears it. */
+export function setNationalAddress(
+  db: Db,
+  id: string,
+  raw: string,
+  merchantId: string,
+): OrderRow | { error: "not_found" | "not_allowed" | "invalid_national_address" } {
+  const order = getOrder(db, id);
+  if (!order || !ownsStore(db, order.storeId, merchantId)) return { error: "not_found" };
+  if (order.status !== "pending_confirmation" && order.status !== "confirmed") return { error: "not_allowed" };
+  const value = raw.trim() ? normalizeNationalAddress(raw) : null;
+  if (raw.trim() && !value) return { error: "invalid_national_address" };
+  return db.update(orders).set({ nationalAddress: value, updatedAt: new Date() }).where(eq(orders.id, id)).returning().get()!;
 }
 
 function ownsStore(db: Db, storeId: string, merchantId: string): boolean {

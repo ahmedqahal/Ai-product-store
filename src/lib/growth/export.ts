@@ -7,6 +7,8 @@ export const EXPORT_COLUMNS = [
   "order_id", "created_at", "store", "status", "confirmation", "risk_level", "risk_score",
   "customer_name", "phone", "city", "address", "qty", "currency", "subtotal", "discount", "add_on", "shipping", "total",
   "gift_note", "utm_source", "utm_campaign", "ab_arm",
+  // New columns go at the end so existing spreadsheets keep working.
+  "option", "national_address",
 ] as const;
 
 export type ExportRow = (string | number | null)[];
@@ -18,6 +20,7 @@ export function orderRow(o: OrderRow, storeName: string): ExportRow {
     o.id, o.createdAt.toISOString(), storeName, o.status, o.confirmationStatus, o.riskLevel, o.riskScore,
     o.customerName, o.phone, o.city, o.address, o.qty, o.currency, m(o.subtotal), m(o.discount), m(o.bump), m(o.shipping), m(o.total),
     o.giftNote, o.utmSource, o.utmCampaign, o.abArm,
+    o.variantLabel, o.nationalAddress,
   ];
 }
 

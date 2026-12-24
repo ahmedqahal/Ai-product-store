@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { nextVariantId } from "@/lib/blueprint/variants";
 import Link from "next/link";
 import { StoreView } from "@/components/store/StoreView";
 import { switchLayout } from "@/lib/blueprint/build";
@@ -179,6 +180,22 @@ export function Editor({ storeId, slug, initialDraft, initiallyPublished, aiProv
                 </select>
               </Field>
             </div>
+            <ListEditor
+              label={d.variants}
+              hint={d.variantsHint}
+              items={bp.product.variants}
+              max={12}
+              addLabel={d.add}
+              removeLabel={d.remove}
+              blank={{ id: nextVariantId(bp.product.variants), label: "" }}
+              onChange={(variants) => setProduct({ variants })}
+              render={(v, change) => (
+                <div className="grid grid-cols-[1fr_6rem] gap-2" data-testid="variant-row">
+                  <Labelled label={d.variantName}><Text value={v.label} onChange={(label) => change({ ...v, label })} max={60} /></Labelled>
+                  <Labelled label={d.variantPrice}><Num value={v.price} onChange={(price) => change({ ...v, price })} /></Labelled>
+                </div>
+              )}
+            />
             <Field label={d.headline}><Text value={bp.copy.heroHeadline} onChange={(v) => setCopy({ heroHeadline: v })} max={140} /></Field>
             <Field label={d.subheadline}><Area value={bp.copy.heroSubheadline} onChange={(v) => setCopy({ heroSubheadline: v })} max={280} /></Field>
             <Field label={d.cta}><Text value={bp.copy.ctaLabel} onChange={(v) => setCopy({ ctaLabel: v })} max={40} /></Field>
@@ -350,6 +367,15 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <span className="text-xs font-semibold text-zinc-500">{label}</span>
       {children}
     </div>
+  );
+}
+
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1 text-xs text-zinc-500">
+      {label}
+      {children}
+    </label>
   );
 }
 

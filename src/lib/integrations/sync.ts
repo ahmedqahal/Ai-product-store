@@ -13,7 +13,8 @@ export type BuildResult = { ok: true; order: PushOrder } | { ok: false; error: s
 /**
  * Turn one of our COD orders into the platform's lines. Totals always add up
  * to exactly what the shopper agreed to: the last line absorbs rounding.
- * - A bundle tier mapped to its own platform variant is 1 of that variant.
+ * - A bundle tier mapped to its own platform variant is 1 of that variant,
+ *   unless the shopper picked a different choice than that pack is made of.
  * - Otherwise the chosen variant (or the default one) × qty.
  * - The post-purchase extra unit is a line of the same variant.
  * - The order-bump add-on is a custom line.
@@ -21,8 +22,13 @@ export type BuildResult = { ok: true; order: PushOrder } | { ok: false; error: s
 export function buildPushOrder(order: OrderRow, bp: StoreBlueprint, link: PlatformLink): BuildResult {
   const cur = order.currency as Currency;
   const major = (m: number) => fromMinor(m, cur);
-  const variant = link.variantMap[order.variantId ?? "_default"] ?? link.variantMap._default;
-  const tierRef = order.tierId ? link.tierMap[order.tierId] : undefined;
+  const base = link.variantMap._default;
+  // A picked colour/size with no mapping must stop here: sending the default would ship the wrong item.
+  const variant = order.variantId ? link.variantMap[order.variantId] : base;
+  if (order.variantId && !variant) return { ok: false, error: "unmapped_variant" };
+  // Packs are mapped per bundle, not per choice, so they only stand for the default choice.
+  const packFits = !order.variantId || variant?.id === base?.id;
+  const tierRef = order.tierId && packFits ? link.tierMap[order.tierId] : undefined;
   if (!variant && !tierRef) return { ok: false, error: "unmapped_variant" };
 
   const goods = order.subtotal - order.discount; // product money, minor units, upsell included
@@ -55,6 +61,8 @@ export function buildPushOrder(order: OrderRow, bp: StoreBlueprint, link: Platfo
 
   const note = [
     `COD order ${order.id} from ${bp.product.name}.`,
+    order.variantLabel ? `Option: ${order.variantLabel}.` : "",
+    order.nationalAddress ? `National address: ${order.nationalAddress}.` : "",
     order.bump > 0 ? `Add-on: ${order.bumpLabel ?? ""} (${major(order.bump)} ${cur}).` : "",
     order.isGift ? `Gift${order.giftNote ? `: ${order.giftNote}` : ""}.` : "",
     "Collect cash on delivery.",
@@ -67,7 +75,7 @@ export function buildPushOrder(order: OrderRow, bp: StoreBlueprint, link: Platfo
     order: {
       ref: order.id,
       currency: cur,
-      customer: { name: order.customerName, phone: order.phone, city: order.city, address: order.address, country: order.phoneCountry ?? undefined },
+      customer: { name: order.customerName, phone: order.phone, city: order.city, address: order.address, country: order.phoneCountry ?? undefined, nationalAddress: order.nationalAddress ?? undefined },
       lines,
       shipping: major(order.shipping),
       total: major(order.total),

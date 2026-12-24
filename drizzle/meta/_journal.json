@@ -57,6 +57,13 @@
       "when": 1797900000000,
       "tag": "0007_store_defaults_fix",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797902188206,
+      "tag": "0008_order_choice_address",
+      "breakpoints": true
     }
   ]
 }

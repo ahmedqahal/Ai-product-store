@@ -74,7 +74,15 @@ export async function importProduct(
 /** Our store variants + the default mapping to the platform's variants. */
 export function linkFor(integ: Pick<IntegrationRow, "id">, product: ExternalProduct) {
   const real = product.variants.filter((v) => v.title);
-  const variants = real.length > 1 ? real.slice(0, 12).map((v, i) => ({ id: `v${i + 1}`, label: v.title.slice(0, 60) })) : [];
+  const variants = real.length > 1
+      ? real.slice(0, 12).map((v, i) => ({
+          id: `v${i + 1}`,
+          label: v.title.slice(0, 60),
+          // Only when it differs, so editing the main price still moves the rest. A variant listed at
+          // the product's before-sale price is on sale too: Salla and Zid may give only the regular one.
+          ...(v.price !== undefined && v.price !== product.price && v.price !== product.compareAtPrice ? { price: v.price } : {}),
+        }))
+      : [];
   const ref = (v: ExternalProduct["variants"][number]) => ({ id: v.id, sku: v.sku, title: v.title || undefined });
   const variantMap: PlatformLink["variantMap"] = {};
   // Default = the variant sold at the product's headline price (else the first one).

@@ -6,7 +6,10 @@ import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { t } from "@/lib/i18n/dict";
 import { computeTotals, formatMoney, toMinor } from "@/lib/money";
 import { normalizePhone } from "@/lib/orders/phone";
+import { findVariant, shopVariants } from "@/lib/blueprint/variants";
+import { nationalAddressMode, normalizeNationalAddress } from "@/lib/orders/national-address";
 import { Icon } from "./icons";
+import { VariantPicker } from "./VariantPicker";
 import { FreeShippingBar, WhatsAppButton } from "./offers";
 import type { StoreMode } from "./StoreView";
 import { useTracking } from "./tracking";
@@ -15,6 +18,8 @@ type Props = {
   bp: StoreBlueprint;
   slug: string;
   mode: StoreMode;
+  variantId: string | null;
+  onVariant: (id: string) => void;
   tierId: string | null;
   qty: number;
   offer: "exit" | null;
@@ -22,13 +27,14 @@ type Props = {
 };
 
 /** COD checkout drawer. One idempotency key per opened sheet, reused on retries. */
-export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: Props) {
+export function CheckoutSheet({ bp, slug, mode, variantId, onVariant, tierId, qty, offer, onClose }: Props) {
   const d = t(bp.locale).store;
   const router = useRouter();
   const idemKey = useRef(`ck_${crypto.randomUUID()}`);
+  const formRef = useRef<HTMLFormElement>(null);
   const track = useTracking();
-  const [form, setForm] = useState({ name: "", phone: "", city: "", address: "" });
-  const [errors, setErrors] = useState<Partial<Record<keyof typeof form | "form", string>>>({});
+  const [form, setForm] = useState({ name: "", phone: "", city: "", address: "", nationalAddress: "" });
+  const [errors, setErrors] = useState<Partial<Record<keyof typeof form | "form" | "variant", string>>>({});
   const [busy, setBusy] = useState(false);
   const preview = mode === "preview";
   // COD Shield: optional phone verification step.
@@ -42,8 +48,10 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
   const [cityChoice, setCityChoice] = useState<string>(""); // "" = not chosen, "__other" = typed
   const ob = bp.offers.orderBump;
   const bumpOn = ob.enabled && ob.label.trim() !== "" && ob.price > 0;
+  const naMode = nationalAddressMode(bp);
+  const hasVariants = shopVariants(bp).length > 0;
   const giftOn = bp.offers.gift.enabled;
-  const totals = useMemo(() => computeTotals(bp, { tierId, qty, city: form.city, bump, offer }), [bp, tierId, qty, form.city, bump, offer]);
+  const totals = useMemo(() => computeTotals(bp, { variantId, tierId, qty, city: form.city, bump, offer }), [bp, variantId, tierId, qty, form.city, bump, offer]);
   const fmt = (m: number) => formatMoney(m, totals.currency, bp.locale);
 
   useEffect(() => {
@@ -54,11 +62,17 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
 
   function validate() {
     const e: typeof errors = {};
+    if (hasVariants && !variantId) e.variant = d.optionRequired;
     if (form.name.trim().length < 2) e.name = d.required;
     if (!normalizePhone(form.phone).ok) e.phone = d.invalidPhone;
     if (form.city.trim().length < 2) e.city = d.required;
     if (form.address.trim().length < 3) e.address = d.required;
+    const na = form.nationalAddress.trim();
+    if (naMode !== "off" && na && !normalizeNationalAddress(na)) e.nationalAddress = d.nationalAddressInvalid;
+    else if (naMode === "required" && !na) e.nationalAddress = d.required;
     setErrors(e);
+    // The button is at the bottom of a long sheet: bring the first problem into view.
+    requestAnimationFrame(() => formRef.current?.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: "center" }));
     return Object.keys(e).length === 0;
   }
 
@@ -116,6 +130,7 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
           slug,
           tierId,
           qty,
+          variantId,
           customer: form,
           otpChallengeId: otp?.challengeId,
           bump: bumpOn && bump,
@@ -130,6 +145,9 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
         return;
       }
       if (data.error === "invalid_phone") setErrors({ phone: d.invalidPhone });
+      else if (data.error === "variant_required" || data.error === "invalid_variant") setErrors({ variant: d.optionRequired });
+      else if (data.error === "invalid_national_address") setErrors({ nationalAddress: d.nationalAddressInvalid });
+      else if (data.error === "national_address_required") setErrors({ nationalAddress: d.required });
       else if (data.error === "otp_required") {
         setOtp(null);
         setErrors({ form: d.otpExpired });
@@ -167,7 +185,8 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
           </button>
         </div>
 
-        <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
+        <form ref={formRef} onSubmit={submit} className="flex flex-col gap-3" noValidate>
+          {hasVariants && <VariantPicker bp={bp} value={variantId} onChange={(id) => { onVariant(id); setErrors((e) => ({ ...e, variant: undefined })); }} error={errors.variant} />}
           {field("name", d.fullName, { autoComplete: "name", required: true })}
           {field("phone", d.phone, { autoComplete: "tel", inputMode: "tel", dir: "ltr", placeholder: d.phonePh, required: true, className: "text-start" })}
           {cities.length > 0 ? (
@@ -193,6 +212,20 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
           ) : null}
           {(cities.length === 0 || cityChoice === "__other") && field("city", cities.length ? d.cityOther : d.city, { autoComplete: "address-level2", required: true })}
           {field("address", d.address, { autoComplete: "street-address", required: true })}
+          {naMode !== "off" && (
+            <div className="flex flex-col gap-1">
+              {field("nationalAddress", naMode === "required" ? d.nationalAddress : d.nationalAddressOptional, {
+                autoComplete: "off",
+                autoCapitalize: "characters",
+                dir: "ltr",
+                maxLength: 12,
+                placeholder: "RAAA2919",
+                className: "text-start",
+                required: naMode === "required",
+              })}
+              <p className="text-xs text-zinc-500">{d.nationalAddressHint}</p>
+            </div>
+          )}
 
           {bumpOn && (
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-accent bg-accent/10 p-3 text-sm font-semibold" data-testid="order-bump">
@@ -267,7 +300,7 @@ export function CheckoutSheet({ bp, slug, mode, tierId, qty, offer, onClose }: P
           <button type="submit" disabled={busy || preview || (Boolean(otp) && otp?.phone === form.phone && code.length < 6)} className="mt-1 w-full rounded-xl bg-brand px-6 py-4 text-lg font-bold text-white disabled:opacity-60">
             {busy ? d.placing : otpOn && !(otp && otp.phone === form.phone) ? d.sendCode : otpOn ? d.otpVerify : d.placeOrder}
           </button>
-          <WhatsAppButton bp={bp} qty={totals.qty} total={totals.total} />
+          <WhatsAppButton bp={bp} variant={findVariant(bp, variantId)?.label} qty={totals.qty} total={totals.total} />
           {preview && <p className="text-center text-xs text-zinc-500">Preview: orders are disabled here.</p>}
         </form>
       </div>

@@ -1,3 +1,4 @@
+import { priceOf } from "@/lib/blueprint/variants";
 import type { BundleTier, Currency, Locale, StoreBlueprint } from "@/lib/blueprint/schema";
 
 /** ISO 4217 minor-unit exponents. KWD, BHD and OMR use 3 decimals. */
@@ -45,6 +46,8 @@ export type Totals = {
 };
 
 export type TotalsInput = {
+  /** Chosen colour/size; may carry its own price. */
+  variantId?: string | null;
   tierId?: string | null;
   qty?: number;
   city?: string;
@@ -73,7 +76,7 @@ export function findTier(bp: StoreBlueprint, tierId: string | null | undefined):
  */
 export function computeTotals(bp: StoreBlueprint, input: TotalsInput): Totals {
   const currency = bp.product.currency;
-  const unitPrice = toMinor(bp.product.price, currency);
+  const unitPrice = toMinor(priceOf(bp, input.variantId), currency);
   const tier = findTier(bp, input.tierId);
   const qty = tier ? tier.qty : Math.max(1, Math.min(input.qty ?? 1, 50));
   const subtotal = unitPrice * qty;

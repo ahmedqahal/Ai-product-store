@@ -4,11 +4,13 @@ import { readableOn } from "@/lib/blueprint/color";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { StoreBlueprint } from "@/lib/blueprint/schema";
 import { dirOf, t } from "@/lib/i18n/dict";
+import { findVariant, priceOf, shopVariants } from "@/lib/blueprint/variants";
 import { computeTotals, formatAmount, formatMoney } from "@/lib/money";
 import { BeforeAfter } from "@/components/media/BeforeAfter";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { TrackingProvider, useTracking, type TrackingInfo } from "./tracking";
 import { Icon } from "./icons";
+import { VariantPicker } from "./VariantPicker";
 import { Countdown, ExitOffer, FreeShippingBar, LowStock, RecentOrderToast, WhatsAppButton } from "./offers";
 
 export type StoreMode = "live" | "preview";
@@ -39,13 +41,18 @@ function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode:
     tiers.length ? (bp.bundles.defaultTierId && tiers.some((x) => x.id === bp.bundles.defaultTierId) ? bp.bundles.defaultTierId : tiers[0].id) : null,
   );
   const [qty, setQty] = useState(1);
+  const variants = shopVariants(bp);
+  // Nothing is picked for the shopper: a wrong colour or size comes back as a refused parcel.
+  const [pickedVariant, setVariantId] = useState<string | null>(null);
+  const variant = findVariant(bp, pickedVariant);
+  const variantId = variant?.id ?? null;
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [imgIdx, setImgIdx] = useState(0);
   // Exit-intent offer accepted this visit: applied (and re-checked) on the server.
   const [offer, setOffer] = useState<"exit" | null>(null);
 
   const activeTier = tiers.find((x) => x.id === tierId) ?? null;
-  const totals = useMemo(() => computeTotals(bp, { tierId: activeTier?.id, qty, offer }), [bp, activeTier, qty, offer]);
+  const totals = useMemo(() => computeTotals(bp, { variantId, tierId: activeTier?.id, qty, offer }), [bp, variantId, activeTier, qty, offer]);
   const cta = bp.copy.ctaLabel || (bp.layoutMode === "product_only" ? d.store.buyNow : d.store.orderNow);
   const images = bp.product.images;
   const current = images[Math.min(imgIdx, images.length - 1)];
@@ -111,19 +118,21 @@ function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode:
 
           <div className="flex items-baseline gap-3">
             <span className="text-2xl font-bold text-brand" data-testid="price">
-              {formatAmount(bp.product.price, bp.product.currency, bp.locale)}
+              {formatAmount(priceOf(bp, variantId), bp.product.currency, bp.locale)}
             </span>
-            {bp.product.compareAtPrice !== undefined && bp.product.compareAtPrice > bp.product.price && (
+            {bp.product.compareAtPrice !== undefined && bp.product.compareAtPrice > bp.product.price && variant?.price === undefined && (
               <span className="text-lg text-zinc-400 line-through">
                 {formatAmount(bp.product.compareAtPrice, bp.product.currency, bp.locale)}
               </span>
             )}
           </div>
 
+          {variants.length > 0 && <VariantPicker bp={bp} value={variantId} onChange={setVariantId} />}
+
           {tiers.length > 0 ? (
             <fieldset className="flex flex-col gap-2" data-testid="tiers">
               {tiers.map((tier) => {
-                const tt = computeTotals(bp, { tierId: tier.id });
+                const tt = computeTotals(bp, { variantId, tierId: tier.id });
                 const selected = tier.id === tierId;
                 return (
                   <label
@@ -171,7 +180,7 @@ function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode:
             {cta} · {formatMoney(totals.subtotal - totals.discount, totals.currency, bp.locale)}
           </button>
 
-          <WhatsAppButton bp={bp} qty={totals.qty} total={totals.subtotal - totals.discount} />
+          <WhatsAppButton bp={bp} variant={variant?.label} qty={totals.qty} total={totals.subtotal - totals.discount} />
           <FreeShippingBar bp={bp} gap={totals.freeShippingGap} goods={totals.subtotal - totals.discount} />
           {offer && <p className="text-sm font-semibold text-green-700">✓ {d.store.exitApplied}</p>}
 
@@ -332,7 +341,7 @@ function StoreBody({ bp, slug, mode }: { bp: StoreBlueprint; slug: string; mode:
       </div>
 
       {checkoutOpen && (
-        <CheckoutSheet bp={bp} slug={slug} mode={mode} tierId={activeTier?.id ?? null} qty={qty} offer={offer} onClose={() => setCheckoutOpen(false)} />
+        <CheckoutSheet bp={bp} slug={slug} mode={mode} variantId={variantId} onVariant={setVariantId} tierId={activeTier?.id ?? null} qty={qty} offer={offer} onClose={() => setCheckoutOpen(false)} />
       )}
 
       <RecentOrderToast bp={bp} slug={slug} mode={mode} />

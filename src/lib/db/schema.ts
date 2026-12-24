@@ -66,8 +66,12 @@ export const orders = sqliteTable(
     phoneCountry: text("phone_country"),
     city: text("city").notNull(),
     address: text("address").notNull(),
+    /** Saudi short national address (RAAA2919), format-checked. */
+    nationalAddress: text("national_address"),
     tierId: text("tier_id"),
     variantId: text("variant_id"),
+    /** The choice's name when the order was placed, so later edits don't change what to ship. */
+    variantLabel: text("variant_label"),
     qty: integer("qty").notNull(),
     currency: text("currency").notNull(),
     unitPrice: integer("unit_price").notNull(),

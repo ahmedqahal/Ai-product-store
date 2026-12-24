@@ -98,12 +98,12 @@ export function FreeShippingBar({ bp, gap, goods }: { bp: StoreBlueprint; gap: n
 }
 
 /** Link to the merchant's WhatsApp with the order pre-filled. */
-export function WhatsAppButton({ bp, qty, total, className = "" }: { bp: StoreBlueprint; qty: number; total: number; className?: string }) {
+export function WhatsAppButton({ bp, variant, qty, total, className = "" }: { bp: StoreBlueprint; variant?: string; qty: number; total: number; className?: string }) {
   const wa = bp.checkout.whatsapp;
   const number = wa.number.replace(/\D/g, "");
   if (!wa.enabled || number.length < 8) return null;
   const d = t(bp.locale).store;
-  const text = d.whatsappMsg(bp.product.name, qty, formatMoney(total, bp.product.currency, bp.locale));
+  const text = d.whatsappMsg(variant ? `${bp.product.name} (${variant})` : bp.product.name, qty, formatMoney(total, bp.product.currency, bp.locale));
   return (
     <a
       href={`https://wa.me/${number}?text=${encodeURIComponent(text)}`}
