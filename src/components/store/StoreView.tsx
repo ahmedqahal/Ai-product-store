@@ -7,6 +7,7 @@ import { dirOf, t } from "@/lib/i18n/dict";
 import { findVariant, priceOf, shopVariants } from "@/lib/blueprint/variants";
 import type { SellerProfile } from "@/lib/seller/schema";
 import { computeTotals, formatAmount, formatMoney } from "@/lib/money";
+import { HERO_SIZES, photoProps, THUMB_SIZES } from "@/lib/media/sizes";
 import { BeforeAfter } from "@/components/media/BeforeAfter";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { TrackingProvider, useTracking, type TrackingInfo } from "./tracking";
@@ -87,7 +88,7 @@ function StoreBody({ bp, slug, mode, seller }: { bp: StoreBlueprint; slug: strin
           <div className={`aspect-square overflow-hidden bg-zinc-100 ${r}`}>
             {current ? (
               // eslint-disable-next-line @next/next/no-img-element -- merchant images can be any host
-              <img src={shown(current)} alt={current.alt || bp.product.name} className="h-full w-full object-cover" />
+              <img {...photoProps(shown(current), HERO_SIZES)} fetchPriority="high" alt={current.alt || bp.product.name} className="h-full w-full object-cover" />
             ) : (
               <div className="flex h-full items-center justify-center text-zinc-400">
                 <Icon name="spark" width={48} height={48} />
@@ -105,7 +106,7 @@ function StoreBody({ bp, slug, mode, seller }: { bp: StoreBlueprint; slug: strin
                   aria-label={`${bp.product.name} ${i + 1}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={shown(img)} alt="" className="h-full w-full object-cover" />
+                  <img {...photoProps(shown(img), THUMB_SIZES)} alt="" className="h-full w-full object-cover" />
                 </button>
               ))}
             </div>

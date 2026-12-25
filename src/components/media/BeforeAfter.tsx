@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { COMPARE_SIZES, photoProps } from "@/lib/media/sizes";
 
 /**
  * Drag-to-compare slider. "Before" sits on the reading-start side (left in
@@ -32,9 +33,9 @@ export function BeforeAfter({
   return (
     <div dir={dir} className={`relative select-none overflow-hidden bg-zinc-100 ${className}`} data-testid={testId}>
       {/* eslint-disable-next-line @next/next/no-img-element -- our own /media files */}
-      <img src={after} alt={alt ? `${alt} (${afterLabel})` : ""} className="block h-full w-full object-cover" draggable={false} />
+      <img {...photoProps(after, COMPARE_SIZES)} loading="lazy" alt={alt ? `${alt} (${afterLabel})` : ""} className="block h-full w-full object-cover" draggable={false} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={before} alt={alt ? `${alt} (${beforeLabel})` : ""} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: clip }} draggable={false} />
+      <img {...photoProps(before, COMPARE_SIZES)} loading="lazy" alt={alt ? `${alt} (${beforeLabel})` : ""} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: clip }} draggable={false} />
       <span className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow rtl:translate-x-1/2" style={{ insetInlineStart: `${pos}%` }}>
         <span className="absolute top-1/2 start-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-xs text-zinc-700 shadow rtl:translate-x-1/2">⇆</span>
       </span>
