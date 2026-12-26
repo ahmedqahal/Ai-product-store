@@ -78,6 +78,13 @@
       "when": 1798153102230,
       "tag": "0010_seller_details",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798153600258,
+      "tag": "0011_ad_events",
+      "breakpoints": true
     }
   ]
 }

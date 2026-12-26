@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { getDb } from "@/lib/db/client";
 import { dirOf } from "@/lib/i18n/dict";
+import { adStatus } from "@/lib/growth/ad-events";
 import { getIntegration } from "@/lib/integrations/repo";
 import { policySections, SELLER_TEXT } from "@/lib/seller/policies";
 import { getSeller } from "@/lib/seller/repo";
@@ -27,7 +28,8 @@ async function Policies({ params }: { params: PageProps<"/s/[slug]/policies">["p
   if (!store || !bp) notFound();
   const x = SELLER_TEXT[bp.locale];
   const link = store.platformLink;
-  const sections = policySections(bp, getSeller(db, store.merchantId), { syncPlatform: link?.syncOrders ? getIntegration(db, link.integrationId)?.platform : null });
+  const serverAds = adStatus(db, store.merchantId, bp).filter((a) => a.on).map((a) => a.platform);
+  const sections = policySections(bp, getSeller(db, store.merchantId), { syncPlatform: link?.syncOrders ? getIntegration(db, link.integrationId)?.platform : null, serverAds });
   return (
     <main dir={dirOf(bp.locale)} lang={bp.locale} style={{ ["--brand" as string]: bp.theme.primary }} className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-8 px-4 py-10 text-zinc-800">
       <h1 className="text-2xl font-bold">{x.title}</h1>

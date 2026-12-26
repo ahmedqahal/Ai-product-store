@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { PIXEL_FORMATS, type StoreBlueprint } from "@/lib/blueprint/schema";
+import { AdTokens, type AdStatus } from "./AdTokens";
 import { formatMoney } from "@/lib/money";
 import type { Currency } from "@/lib/blueprint/schema";
 
@@ -26,6 +27,7 @@ type Growth = {
     };
   };
   otherStores: { id: string; name: string; published: boolean }[];
+  ads: AdStatus[];
   webhook: { secret: string; deliveries: { id: string; event: string; status: string; attempts: number; responseStatus: number | null; lastError: string | null; createdAt: string }[] };
   address: { slug: string; subdomain: string | null; rootDomain: string | null; cnameTarget: string | null; verifyPrefix: string };
   domains: { domain: string; token: string; verified: boolean; lastCheckError: string | null }[];
@@ -230,6 +232,7 @@ export function GrowthPanel({ storeId, bp, update, flush }: { storeId: string; b
             <span className="block text-xs text-zinc-500">{d.consentHint}</span>
           </span>
         </label>
+        {g && <AdTokens locale={bp.locale} status={g.ads} pixels={bp.growth.pixels} busy={busy} act={async (body) => { await flush(); return act(body); }} />}
       </Section>
 
       <Section title={d.ab} hint={d.abHint}>

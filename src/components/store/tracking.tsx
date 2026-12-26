@@ -135,7 +135,7 @@ const PIXEL_EVENTS: Record<Step | "order", { meta: string; tiktok: string; snap:
   view: { meta: "ViewContent", tiktok: "ViewContent", snap: "VIEW_CONTENT", ga4: "view_item" },
   cta: { meta: "InitiateCheckout", tiktok: "InitiateCheckout", snap: "START_CHECKOUT", ga4: "begin_checkout" },
   checkout: { meta: "AddPaymentInfo", tiktok: "AddPaymentInfo", snap: "ADD_BILLING", ga4: "add_shipping_info" },
-  order: { meta: "Purchase", tiktok: "PlaceAnOrder", snap: "PURCHASE", ga4: "purchase" },
+  order: { meta: "Purchase", tiktok: "Purchase", snap: "PURCHASE", ga4: "purchase" },
 };
 
 export function firePixels(step: Step | "order", value?: { amount: number; currency: string; orderId?: string }) {
@@ -143,9 +143,31 @@ export function firePixels(step: Step | "order", value?: { amount: number; curre
   const e = PIXEL_EVENTS[step];
   const v = value ? { value: value.amount, currency: value.currency } : undefined;
   w.fbq?.("track", e.meta, v, value?.orderId ? { eventID: value.orderId } : undefined);
-  w.ttq?.track?.(e.tiktok, v);
-  w.snaptr?.("track", e.snap, value ? { price: value.amount, currency: value.currency, transaction_id: value.orderId } : undefined);
+  // The order id lets each platform match this with the event our server sends (lib/growth/ad-events.ts).
+  w.ttq?.track?.(e.tiktok, v, value?.orderId ? { event_id: value.orderId } : undefined);
+  w.snaptr?.("track", e.snap, value ? { price: value.amount, currency: value.currency, transaction_id: value.orderId, client_dedup_id: value.orderId } : undefined);
   w.gtag?.("event", e.ga4, value ? { ...v, transaction_id: value.orderId } : undefined);
+}
+
+/**
+ * What the ad platforms need to match an order to an ad: their own cookies and
+ * the click id in this page's address. Null unless ad pixels are allowed.
+ */
+export function adContext(growth: StoreBlueprint["growth"], slug: string) {
+  const p = growth.pixels;
+  if (!(p.meta || p.tiktok || p.snap) || !pixelsAllowed(growth, slug)) return null;
+  const jar = Object.fromEntries(document.cookie.split("; ").map((c) => [c.slice(0, c.indexOf("=")), c.slice(c.indexOf("=") + 1)]));
+  const q = new URLSearchParams(window.location.search);
+  const fbclid = q.get("fbclid");
+  return {
+    page: window.location.origin + window.location.pathname,
+    fbp: jar._fbp ?? null,
+    fbc: jar._fbc ?? (fbclid ? `fb.1.${Date.now()}.${fbclid}` : null),
+    ttp: jar._ttp ?? null,
+    ttclid: q.get("ttclid"),
+    scid: jar._scid ?? null,
+    scClickId: q.get("ScCid"),
+  };
 }
 
 function utm() {

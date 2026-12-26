@@ -14,7 +14,7 @@ import { PolicyNote } from "./SellerFooter";
 import { VariantPicker } from "./VariantPicker";
 import { FreeShippingBar, WhatsAppButton } from "./offers";
 import type { StoreMode } from "./StoreView";
-import { useTracking } from "./tracking";
+import { adContext, useTracking } from "./tracking";
 
 type Props = {
   bp: StoreBlueprint;
@@ -140,6 +140,7 @@ export function CheckoutSheet({ bp, slug, mode, seller, variantId, onVariant, ti
           offer,
           gift: giftOn && isGift ? { note: giftNote } : undefined,
           attribution: track.attribution(),
+          ads: adContext(bp.growth, slug),
         }),
       });
       const data = await res.json().catch(() => ({}));
